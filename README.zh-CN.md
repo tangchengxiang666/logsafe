@@ -129,7 +129,7 @@ result.total
 | `stripe_secret_key` | `sk_live_`、`sk_test_`、`rk_live_`、`rk_test_` 再加至少 24 位字母数字。 |
 | `stripe_webhook_secret` | `whsec_` 再加至少 24 位字母数字。 |
 | `google_api_key` | `AIza` 再加 35 位 API key 字母表中的字符（一共 39 位）。 |
-| `aliyun_access_key_id` | `LTAI` 再加 16 到 20 位字母或数字（一共 20 到 24 位）。这条规则不匹配 AccessKey Secret。 |
+| `aliyun_access_key_id` | `LTAI` 再加 16 到 21 位字母或数字（一共 20 到 25 位）。文档里的掩码示例是 20 位和 23 位；25 位用来盖住常见长度检查里更长的那一档。这条规则不匹配 AccessKey Secret。 |
 | `npm_token` | `npm_` 再加 36 位字母数字。不校验校验和。 |
 | `model_api_key` | `sk-proj-` 或 `sk-ant-` 再加至少 24 位令牌字符，或者 `sk-` 再加至少 32 位字母数字。 |
 | `jwt` | 三段 base64url。头部要能解成带 `alg` 的 JSON，载荷要是 JSON 对象。不校验签名。 |

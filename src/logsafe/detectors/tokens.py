@@ -31,9 +31,14 @@ Sources:
 - Google API keys: the ``AIza`` prefix and 39-character form documented for
   Google API keys.
 - Alibaba Cloud AccessKey IDs start with ``LTAI``. Security Center, "Best
-  practices for preventing AccessKey and credential leaks". Issued IDs are
-  20 to 24 characters (``LTAI`` plus 16 to 20). The AccessKey secret is not
-  matched here; a labeled high-entropy assignment can still catch it.
+  practices for preventing AccessKey and credential leaks", and the SLS
+  built-in ``ACCESSKEY`` mask. The docs do not publish a single length.
+  Masked examples are ``LTAI`` plus 16 marks (20 total) in OSS error
+  0002-00000222, and ``LTAI`` plus 19 marks (23 total) in RAM
+  ``ListAccessKeys``. This rule accepts 16 to 21 more alphanumeric
+  characters (20 to 25 total): the documented masks, plus the longer IDs
+  covered by the usual ``LTAI`` plus 17 to 21 check. The AccessKey secret
+  is not matched here.
 - npm access tokens: ``npm_`` plus 36 alphanumeric characters. npm registry
   API (the delete-token parameter) and "Announcing npm's new access token
   format" (GitHub Blog, 2021-09-23). The CRC32 checksum is not verified.
@@ -87,7 +92,7 @@ _SLACK_WEBHOOK = re.compile(
 _STRIPE = re.compile(_bounded(r"(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}"))
 _STRIPE_WEBHOOK = re.compile(_bounded(r"whsec_[0-9A-Za-z]{24,}"))
 _GOOGLE = re.compile(_bounded(r"AIza[0-9A-Za-z_-]{35}"))
-_ALIYUN = re.compile(_bounded(r"LTAI[A-Za-z0-9]{16,20}"))
+_ALIYUN = re.compile(_bounded(r"LTAI[A-Za-z0-9]{16,21}"))
 _NPM = re.compile(_bounded(r"npm_[A-Za-z0-9]{36}"))
 _MODEL = re.compile(
     _bounded(r"sk-(?:proj-|ant-)[A-Za-z0-9_-]{24,}|sk-[A-Za-z0-9]{32,}")

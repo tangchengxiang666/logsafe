@@ -129,7 +129,7 @@ Prefix shapes follow vendor documentation. The regular expressions are written f
 | `stripe_secret_key` | `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_` plus at least 24 alphanumeric characters. |
 | `stripe_webhook_secret` | `whsec_` plus at least 24 alphanumeric characters. |
 | `google_api_key` | `AIza` plus 35 characters from the API-key alphabet (39 total). |
-| `aliyun_access_key_id` | `LTAI` plus 16 to 20 letters or digits (20 to 24 characters total). The AccessKey secret is not matched by this rule. |
+| `aliyun_access_key_id` | `LTAI` plus 16 to 21 letters or digits (20 to 25 characters total). Documented masks are 20 and 23 characters; 25 covers the longer IDs in the usual length check. The AccessKey secret is not matched by this rule. |
 | `npm_token` | `npm_` plus 36 alphanumeric characters. The checksum is not verified. |
 | `model_api_key` | `sk-proj-` or `sk-ant-` plus at least 24 token characters, or `sk-` plus at least 32 alphanumeric characters. |
 | `jwt` | Three base64url segments whose header is JSON containing `alg` and whose payload is a JSON object. The signature is not checked. |

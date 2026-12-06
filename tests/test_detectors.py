@@ -6,6 +6,8 @@ from logsafe import redact
 from tests.helpers import assert_len, assert_redacted
 from tests.samples import (
     ALIYUN_ACCESS_KEY_ID,
+    ALIYUN_ACCESS_KEY_ID_LONG,
+    ALIYUN_ACCESS_KEY_ID_MID,
     AWS_ACCESS_KEY_ID,
     AWS_DOC_ACCESS_KEY,
     AWS_DOC_SECRET,
@@ -58,6 +60,8 @@ def test_sample_shapes() -> None:
     assert_len(GOOGLE, 39)
     assert_len(STRIPE, len("sk_live_") + 24)
     assert_len(ALIYUN_ACCESS_KEY_ID, 20)
+    assert_len(ALIYUN_ACCESS_KEY_ID_MID, 23)
+    assert_len(ALIYUN_ACCESS_KEY_ID_LONG, 25)
     assert_len(NPM_TOKEN, 40)
     assert_len(MODEL_PROJECT, len("sk-proj-") + 24)
     assert_len(MODEL_PLAIN, len("sk-") + 32)
@@ -159,6 +163,8 @@ def test_stripe_secret_keys_skip_publishable_keys() -> None:
 def test_aliyun_npm_and_model_keys() -> None:
     cases = (
         (ALIYUN_ACCESS_KEY_ID, "aliyun_access_key_id"),
+        (ALIYUN_ACCESS_KEY_ID_MID, "aliyun_access_key_id"),
+        (ALIYUN_ACCESS_KEY_ID_LONG, "aliyun_access_key_id"),
         (NPM_TOKEN, "npm_token"),
         (MODEL_PROJECT, "model_api_key"),
         (MODEL_ANTHROPIC, "model_api_key"),
@@ -176,7 +182,7 @@ def test_aliyun_npm_and_model_keys() -> None:
         raise AssertionError("model key was reported as a generic assignment")
     for value in (
         "LTAI" + "A" * 15,
-        "LTAI" + "A" * 21,
+        "LTAI" + "A" * 22,
         "npm_" + "N" * 35,
         "npm_" + "N" * 37,
         "sk-proj-" + "P" * 23,
