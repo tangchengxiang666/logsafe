@@ -376,7 +376,7 @@ function paintCurrent() {
     const where = hunk.origStart === hunk.origEnd
       ? `${hunk.origStart}`
       : `${hunk.origStart}–${hunk.origEnd}`;
-    jumpNode.textContent = `${cursor + 1}/${hunks.length} · ${where}`;
+    jumpNode.textContent = `${cursor + 1}/${hunks.length}\n${where}`;
   }
   prevButton.disabled = cursor <= 0;
   nextButton.disabled = cursor < 0 || cursor >= hunks.length - 1;
@@ -580,8 +580,8 @@ runButton.addEventListener("click", () => {
         : "没有命中。两边仍会一起滚动。");
     } else {
       setStatus(removedColor
-        ? `已标出 ${result.total} 处。终端颜色码已去掉，红底行就是被打码的行。`
-        : `已标出 ${result.total} 处。红底行就是被打码的行，可以用上一处、下一处跳转。`);
+        ? `已标出 ${result.total} 处。终端颜色码已去掉。左边红底是删掉的，右边绿底是换上的。`
+        : `已标出 ${result.total} 处。左边红底是删掉的，右边绿底是换上的，中间箭头可以上下跳。`);
     }
   } catch (error) {
     setStatus("打码失败。原文仍只留在这个页面里。", true);

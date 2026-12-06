@@ -29,11 +29,6 @@
       <p id="status" role="status">正在加载打码引擎。这一步会下载运行库，你的文本还不会被发送。</p>
       <div class="toolbar">
         <button type="button" id="run" class="primary" disabled>打码</button>
-        <div class="diff-nav" id="diff-nav" hidden>
-          <button type="button" id="prev" disabled title="上一处变动（Alt + 上方向键）" aria-label="上一处变动">↑</button>
-          <p id="jump">0/0</p>
-          <button type="button" id="next" disabled title="下一处变动（Alt + 下方向键）" aria-label="下一处变动">↓</button>
-        </div>
         <div class="toolbar-end">
           <button type="button" id="copy" disabled>复制结果</button>
           <button type="button" id="clear" disabled>清空</button>
@@ -41,6 +36,11 @@
       </div>
 
       <div class="panes">
+        <div class="diff-nav" id="diff-nav" hidden>
+          <button type="button" id="prev" disabled title="上一处变动（Alt + 上方向键）" aria-label="上一处变动">↑</button>
+          <p id="jump">0/0</p>
+          <button type="button" id="next" disabled title="下一处变动（Alt + 下方向键）" aria-label="下一处变动">↓</button>
+        </div>
         <section class="pane">
           <div class="pane-head">
             <label for="source">原文</label>
