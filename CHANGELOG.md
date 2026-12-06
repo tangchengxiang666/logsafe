@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a static browser page under `web/`. Redaction runs locally in the browser.
+- The browser findings list shows a Chinese name for each built-in type, beside the type id and count. A custom pattern name is shown as entered.
 
 ## 0.4.0 - 2026-12-06
 

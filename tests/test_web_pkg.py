@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,3 +29,44 @@ def test_web_package_matches_library_source() -> None:
     expected = [f"pkg/logsafe/{rel}" for rel in sources]
     if listed != expected:
         raise AssertionError("web manifest does not list the library files")
+
+
+def test_browser_labels_cover_builtin_finding_types() -> None:
+    script = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    kinds = set()
+    for path in (ROOT / "src" / "logsafe").rglob("*.py"):
+        kinds.update(re.findall(r'"([a-z][a-z0-9_]+)"', path.read_text(encoding="utf-8")))
+    builtin = {
+        "aws_access_key_id",
+        "aws_secret_access_key",
+        "github_token",
+        "github_fine_grained_pat",
+        "gitlab_token",
+        "slack_token",
+        "slack_webhook",
+        "stripe_secret_key",
+        "stripe_webhook_secret",
+        "google_api_key",
+        "aliyun_access_key_id",
+        "tencent_secret_id",
+        "volcengine_access_key_id",
+        "azure_account_key",
+        "azure_sas_signature",
+        "basic_auth",
+        "npm_token",
+        "model_api_key",
+        "jwt",
+        "pem_private_key",
+        "postgres_uri",
+        "mysql_uri",
+        "mongodb_uri",
+        "redis_uri",
+        "uri_password",
+        "bearer_token",
+        "high_entropy_assignment",
+    }
+    if not builtin <= kinds:
+        raise AssertionError(f"expected kinds missing from source: {sorted(builtin - kinds)}")
+    for kind in sorted(builtin):
+        if f"{kind}:" not in script:
+            raise AssertionError(f"browser page has no Chinese label for {kind}")

@@ -145,9 +145,28 @@ button:disabled {
 }
 
 .findings li {
-  padding: 6px 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
+}
+
+.findings li .name {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.findings li .count {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+.findings li .type-id {
+  color: var(--muted);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
 }
 
 #status.error {

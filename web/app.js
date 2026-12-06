@@ -9,6 +9,40 @@ const clearButton = document.querySelector("#clear");
 
 let pyodide = null;
 
+const TYPE_LABELS = {
+  aws_access_key_id: "AWS 访问密钥 ID",
+  aws_secret_access_key: "AWS 秘密访问密钥",
+  github_token: "GitHub 令牌",
+  github_fine_grained_pat: "GitHub 细粒度个人访问令牌",
+  gitlab_token: "GitLab 令牌",
+  slack_token: "Slack 令牌",
+  slack_webhook: "Slack Webhook",
+  stripe_secret_key: "Stripe 秘密密钥",
+  stripe_webhook_secret: "Stripe Webhook 密钥",
+  google_api_key: "Google API 密钥",
+  aliyun_access_key_id: "阿里云 AccessKey ID",
+  tencent_secret_id: "腾讯云 SecretId",
+  volcengine_access_key_id: "火山引擎 AccessKey ID",
+  azure_account_key: "Azure 存储账户密钥",
+  azure_sas_signature: "Azure 共享访问签名",
+  basic_auth: "HTTP Basic 密码",
+  npm_token: "npm 访问令牌",
+  model_api_key: "模型 API 密钥",
+  jwt: "JWT",
+  pem_private_key: "PEM 私钥",
+  postgres_uri: "Postgres 连接密码",
+  mysql_uri: "MySQL 连接密码",
+  mongodb_uri: "MongoDB 连接密码",
+  redis_uri: "Redis 连接密码",
+  uri_password: "URI 密码",
+  bearer_token: "Bearer 令牌",
+  high_entropy_assignment: "高熵赋值",
+};
+
+function findingLabel(type) {
+  return TYPE_LABELS[type] || type;
+}
+
 function setStatus(message, isError) {
   statusNode.textContent = message;
   statusNode.classList.toggle("error", Boolean(isError));
@@ -24,7 +58,19 @@ function showFindings(findings, total) {
   } else {
     for (const finding of findings) {
       const item = document.createElement("li");
-      item.textContent = `${finding.type}：${finding.count}`;
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = findingLabel(finding.type);
+      const count = document.createElement("span");
+      count.className = "count";
+      count.textContent = String(finding.count);
+      item.append(name, count);
+      if (TYPE_LABELS[finding.type]) {
+        const id = document.createElement("span");
+        id.className = "type-id";
+        id.textContent = finding.type;
+        item.append(id);
+      }
       findingsNode.append(item);
     }
   }
