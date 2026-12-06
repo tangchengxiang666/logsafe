@@ -16,7 +16,7 @@
         <p class="mark">本机处理</p>
         <h1>logsafe</h1>
         <p class="lead">
-          把日志或命令输出贴进来，浏览器里换成带类型的标记。文本不会离开这台电脑，也不会被提交到服务器。
+          把日志贴进来，或打开本机上的日志文件。浏览器里打码，再下载结果。文件不会上传。
         </p>
       </div>
       <p class="links">
@@ -29,7 +29,10 @@
       <p id="status" role="status">正在加载打码引擎。这一步会下载运行库，你的文本还不会被发送。</p>
       <div class="toolbar">
         <button type="button" id="run" class="primary" disabled>打码</button>
+        <button type="button" id="open">打开文件</button>
+        <input id="file" type="file" multiple hidden />
         <div class="toolbar-end">
+          <button type="button" id="download" disabled>下载结果</button>
           <button type="button" id="copy" disabled>复制结果</button>
           <button type="button" id="clear" disabled>清空</button>
         </div>
@@ -55,7 +58,7 @@
                 id="source"
                 wrap="off"
                 spellcheck="false"
-                placeholder="把日志贴在这里"
+                placeholder="把日志贴在这里，或把文件拖进来"
                 disabled
               ></textarea>
             </div>

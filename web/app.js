@@ -5,6 +5,9 @@ const findingsNode = document.querySelector("#findings");
 const totalNode = document.querySelector("#total");
 const runButton = document.querySelector("#run");
 const copyButton = document.querySelector("#copy");
+const downloadButton = document.querySelector("#download");
+const openButton = document.querySelector("#open");
+const fileInput = document.querySelector("#file");
 const clearButton = document.querySelector("#clear");
 const prevButton = document.querySelector("#prev");
 const nextButton = document.querySelector("#next");
@@ -33,6 +36,9 @@ let hunks = [];
 let cursor = -1;
 let scannedText = "";
 let redactedText = "";
+let sourceNames = [];
+
+const MAX_LOG_BYTES = 32 * 1024 * 1024;
 
 const TYPE_LABELS = {
   aws_access_key_id: "AWS 访问密钥 ID",
@@ -398,6 +404,93 @@ function setCursor(index, scroll) {
   syncing = false;
 }
 
+function sourceLabel(lineCount, extra) {
+  const parts = [];
+  if (sourceNames.length === 1) parts.push(sourceNames[0]);
+  else if (sourceNames.length > 1) parts.push(`${sourceNames.length} 个文件`);
+  parts.push(`${lineCount} 行`);
+  if (extra) parts.push(extra);
+  return parts.join(" · ");
+}
+
+function decodeUtf16(bytes) {
+  if (bytes.length < 8 || bytes.length % 2) return null;
+  let nulLe = 0;
+  let nulBe = 0;
+  for (let index = 1; index < bytes.length; index += 2) {
+    if (bytes[index] === 0) nulLe += 1;
+  }
+  for (let index = 0; index < bytes.length; index += 2) {
+    if (bytes[index] === 0) nulBe += 1;
+  }
+  let encoding = "";
+  if (nulLe >= 4 && nulLe >= nulBe * 4) encoding = "utf-16le";
+  else if (nulBe >= 4 && nulBe >= nulLe * 4) encoding = "utf-16be";
+  else return null;
+  let text = "";
+  try {
+    text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  } catch (error) {
+    return null;
+  }
+  let controls = 0;
+  for (const char of text) {
+    const code = char.charCodeAt(0);
+    if (code < 32 && char !== "\t" && char !== "\n" && char !== "\r") controls += 1;
+  }
+  if (text && controls * 20 > text.length) return null;
+  return text;
+}
+
+function decodeLogBytes(data, name) {
+  if (data.byteLength > MAX_LOG_BYTES) {
+    throw new Error(`${name} 超过 32 MiB，没有读入。`);
+  }
+  const bytes = new Uint8Array(data);
+  const hasBom = bytes.length >= 2 && (
+    (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)
+  );
+  if (hasBom) {
+    try {
+      return new TextDecoder("utf-16", { fatal: true }).decode(bytes);
+    } catch (error) {
+      throw new Error(`${name} 像是二进制文件，没有读入。`);
+    }
+  }
+  if (!bytes.includes(0)) {
+    const utf8 = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+      ? bytes.subarray(3)
+      : bytes;
+    return new TextDecoder("utf-8").decode(utf8);
+  }
+  const text = decodeUtf16(bytes);
+  if (text == null) throw new Error(`${name} 像是二进制文件，没有读入。`);
+  return text;
+}
+
+function downloadName() {
+  if (sourceNames.length !== 1) return "logsafe-redacted.txt";
+  const name = sourceNames[0];
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return `${name}.redacted.txt`;
+  return `${name.slice(0, dot)}.redacted${name.slice(dot)}`;
+}
+
+async function loadLogFiles(files) {
+  const parts = [];
+  for (const file of files) {
+    const text = decodeLogBytes(await file.arrayBuffer(), file.name);
+    parts.push(files.length > 1 ? `--- ${file.name}\n${text}` : text);
+  }
+  sourceNames = files.map((file) => file.name);
+  applying = true;
+  sourceNode.value = parts.join("\n");
+  applying = false;
+  renderPlain(sourceNode.value);
+  const label = files.length === 1 ? files[0].name : `${files.length} 个文件`;
+  setStatus(`已在本机读入 ${label}。文件没有上传。`);
+}
+
 function renderPlain(text) {
   scannedText = text;
   redactedText = "";
@@ -414,7 +507,8 @@ function renderPlain(text) {
   outputPlaceholder.hidden = false;
   outputNode.value = "";
   copyButton.disabled = true;
-  sourceMeta.textContent = `${lineStarts(text).length} 行 · 可编辑`;
+  downloadButton.disabled = true;
+  sourceMeta.textContent = sourceLabel(lineStarts(text).length, "可编辑");
   outputMeta.textContent = "等待打码";
   paintCurrent();
 }
@@ -440,6 +534,7 @@ function applyResult(payload) {
   linked = true;
   outputNode.value = payload.redacted;
   copyButton.disabled = payload.redacted.length === 0;
+  downloadButton.disabled = payload.redacted.length === 0;
   outputPlaceholder.hidden = true;
   const rows = buildRows(payload.scanned, payload.redacted, hits);
   hunks = buildHunks(rows);
@@ -452,7 +547,7 @@ function applyResult(payload) {
   for (const hit of hits) {
     for (let line = hit.origLine; line <= hit.origEndLine; line += 1) covered.add(line);
   }
-  sourceMeta.textContent = `${lineStarts(payload.scanned).length} 行`;
+  sourceMeta.textContent = sourceLabel(lineStarts(payload.scanned).length);
   outputMeta.textContent = hits.length
     ? `${lineStarts(payload.redacted).length} 行 · ${covered.size} 行有打码`
     : `${lineStarts(payload.redacted).length} 行 · 没有打码`;
@@ -589,6 +684,43 @@ runButton.addEventListener("click", () => {
   }
 });
 
+openButton.addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", () => {
+  const files = [...fileInput.files];
+  fileInput.value = "";
+  if (!files.length) return;
+  loadLogFiles(files).catch((error) => {
+    setStatus(error.message || "文件没有读入。", true);
+  });
+});
+
+sourceScroller.addEventListener("dragover", (event) => {
+  event.preventDefault();
+});
+
+sourceScroller.addEventListener("drop", (event) => {
+  event.preventDefault();
+  const files = [...event.dataTransfer.files];
+  if (!files.length) return;
+  loadLogFiles(files).catch((error) => {
+    setStatus(error.message || "文件没有读入。", true);
+  });
+});
+
+downloadButton.addEventListener("click", () => {
+  const blob = new Blob([outputNode.value], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = downloadName();
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  setStatus(`已开始下载 ${link.download}。这个文件只在这台电脑上生成。`);
+});
+
 copyButton.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(outputNode.value);
@@ -601,6 +733,7 @@ copyButton.addEventListener("click", async () => {
 });
 
 clearButton.addEventListener("click", () => {
+  sourceNames = [];
   applying = true;
   sourceNode.value = "";
   applying = false;
