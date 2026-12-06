@@ -6,7 +6,7 @@ logsafe 用来在你把日志、配置片段或命令输出贴到聊天、Issue 
 
 它只在本机运行。核心路径不会发起网络请求，没有遥测，也不需要账号。
 
-这是 0.3 版。它是一个小而完整的本地过滤器，不是托管扫描服务，也不是套在别的产品外面的壳。
+这是 0.4 版。它是一个小而完整的本地过滤器，不是托管扫描服务，也不是套在别的产品外面的壳。
 
 ## 它不是什么
 
@@ -29,7 +29,15 @@ pip install -e .
 pip install -e ".[dev]"
 ```
 
-在通过 GitHub Release 发布到 PyPI 之前，请从本仓库安装。发布流程使用可信发布（`.github/workflows/release.yml`）。安装只是把 `logsafe` 命令和库放到当前 Python 环境里，没有后台服务。
+在发出第一个 GitHub Release 之前，请从本仓库安装。安装只是把 `logsafe` 命令和库放到当前 Python 环境里，没有后台服务。
+
+### 发布到 PyPI
+
+`.github/workflows/release.yml` 在 GitHub Release 发布时，用[可信发布](https://docs.pypi.org/trusted-publishers/)上传。第一次发布之前：
+
+1. 在 PyPI 上创建 `logsafe` 项目，并把 `tangchengxiang666/logsafe`、workflow 文件 `release.yml`、GitHub 环境名 `pypi` 配成 trusted publisher。
+2. 在这个 GitHub 仓库里创建名为 `pypi` 的环境。
+3. 发布一个 GitHub Release。workflow 会上传构建好的包。不要把 token 放进仓库。
 
 ## 用法
 
@@ -96,6 +104,7 @@ logsafe: 3 secrets redacted
 | `--allowlist-file PATH` | 从文件读取允许列表，一行一条。空行和 `#` 注释会跳过。 |
 | `--pattern NAME=REGEX` | 额外探测器。`NAME` 是小写标识符，会出现在打码标记里。正则匹配到的整段都会被替换。可重复。正则只在本地执行。 |
 | `--config PATH` | 从一份小的 TOML 里读 `min_entropy`、`allowlist` 和 `pattern`。可重复的开关会加到文件内容后面。`--min-entropy` 替换文件里的数字。 |
+| `--clipboard` | 读取本机剪贴板，把打码后的文本写回去。不要和文件路径一起用。 |
 
 可以一次传入多个文件，每个文件单独打码、单独计数。输出用 `--- 路径` 分开。目录会被拒绝。命令不会改原文件。
 
@@ -140,6 +149,8 @@ result.total
 | `google_api_key` | `AIza` 再加 35 位 API key 字母表中的字符（一共 39 位）。 |
 | `aliyun_access_key_id` | `LTAI` 再加 16 到 21 位字母或数字（一共 20 到 25 位）。文档里的掩码示例是 20 位和 23 位；25 位用来盖住常见长度检查里更长的那一档。这条规则不匹配 AccessKey Secret。 |
 | `tencent_secret_id` | `AKID` 再加 32 位字母或数字（一共 36 位）。这条规则不匹配 SecretKey。 |
+| `volcengine_access_key_id` | `AKLT` 再加 16 到 28 位字母、数字、`_` 或 `-`（一共 20 到 32 位）。这条规则不匹配 Secret。 |
+| `azure_sas_signature` | Azure Storage 共享访问签名里的 `sig`。43 位 Base64 字符，最多再加两个 `=`。URL 的其余部分保留。 |
 | `azure_account_key` | `AccountKey=` 后面的 base64。主体 86 位，末尾最多两个 `=`。 |
 | `basic_auth` | `Authorization: Basic` 里的密码。用户名留在输出里。 |
 | `npm_token` | `npm_` 再加 36 位字母数字。不校验校验和。 |
@@ -189,6 +200,7 @@ logsafe redact --exit-zero build.log
 - 公钥 PEM 和 PGP 块不检测。没有 PEM 装甲的私钥不检测。
 - 被断行拆开的密钥会漏掉。ANSI 颜色序列会在匹配前去掉，输出里也不保留。带 BOM 的 UTF-16 会按文本读取。不带 BOM 的 UTF-16，在 NUL 能表明字节序时也会按文本读取。PowerShell 5.1 的管道，以及文件里夹着 ASCII 密钥时，就是这个形状。不属于 UTF-16 的 NUL 仍会当成二进制拒绝。
 - JWT 只认结构，不认签名，也不检查 `alg` 是否在信任列表里。断成两行的 JWT 会漏掉。
+- 华为云访问密钥没有公开的固定前缀，所以单独出现时不会命中，除非它写在 `secret` 这类凭据字段后面。
 - 自定义格式默认检测不到，除非它撞上赋值规则，或者你自己传了 `--pattern`。
 - `--allowlist` 是字面量子串。太短、太常见的片段会把不相干的密钥也放过去，所以短于 8 个字符的条目会被拒绝。请用足够长、足够独特的字面量。
 - 命令行会把输入整段读进内存，上限 32 MiB，并且不会直接改原文件。

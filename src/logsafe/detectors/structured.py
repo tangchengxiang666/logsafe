@@ -19,6 +19,11 @@ The password is replaced and the username is left in clear text.
 Azure Storage account keys are the base64 value after ``AccountKey=`` in a
 connection string. Microsoft documents that field in "Configure a connection
 string". A 512-bit key encodes to 88 characters. Shorter values are left alone.
+
+A shared access signature puts an HMAC-SHA256 value in the ``sig`` query
+parameter. Microsoft documents that signature as Base64. This rule matches
+43 alphabet characters plus up to two ``=`` padding marks, and leaves the
+rest of the URL in place.
 """
 
 from __future__ import annotations
@@ -59,6 +64,10 @@ _BASIC = re.compile(
 # 86 alphabet characters plus up to two padding marks: an 88-character key.
 _ACCOUNT_KEY = re.compile(
     r"(?i)(?<![A-Za-z0-9])accountkey\s*=\s*([A-Za-z0-9+/]{86}={0,2})"
+)
+# HMAC-SHA256 of a SAS string-to-sign is 32 bytes, 43 or 44 Base64 characters.
+_SAS_SIG = re.compile(
+    r"(?i)(?<![A-Za-z0-9_])sig=(?P<value>[A-Za-z0-9+/_%-]{43,}?)(?=&|$|[\s\"'])"
 )
 
 # Driver suffixes such as postgresql+psycopg2 and mysql+pymysql are included.
@@ -168,6 +177,7 @@ def find_structured_spans(text: str) -> list[Span]:
         found.append(Span(match.start(1), match.end(1), "bearer_token", PRIORITY_BEARER))
     found.extend(_basic_spans(text))
     found.extend(_account_key_spans(text))
+    found.extend(_sas_spans(text))
     return found
 
 
@@ -185,6 +195,20 @@ def _basic_spans(text: str) -> list[Span]:
         marker = f"{user}:[REDACTED:basic_auth]"
         found.append(
             Span(match.start("token"), match.end("token"), "basic_auth", PRIORITY_BEARER, marker)
+        )
+    return found
+
+
+def _sas_spans(text: str) -> list[Span]:
+    found: list[Span] = []
+    for match in _SAS_SIG.finditer(text):
+        found.append(
+            Span(
+                match.start("value"),
+                match.end("value"),
+                "azure_sas_signature",
+                PRIORITY_PREFIX,
+            )
         )
     return found
 

@@ -6,7 +6,7 @@ logsafe redacts secrets from logs, config snippets, and command output before yo
 
 It runs entirely on your machine. It does not open a network connection, send telemetry, or require an account.
 
-This is v0.3. It is a small, local filter, not a hosted scanner and not a wrapper around another product.
+This is v0.4. It is a small, local filter, not a hosted scanner and not a wrapper around another product.
 
 ## What it is not
 
@@ -29,7 +29,15 @@ To run the tests and the linter as well:
 pip install -e ".[dev]"
 ```
 
-Install from this repository until a GitHub Release publishes the package to PyPI. Publishing uses trusted publishing (`.github/workflows/release.yml`). There is no background service. `pip install` only puts the `logsafe` command and the library on your Python path.
+Install from this repository until the first GitHub Release publishes the package. There is no background service. `pip install` only puts the `logsafe` command and the library on your Python path.
+
+### Publish to PyPI
+
+`.github/workflows/release.yml` publishes with [trusted publishing](https://docs.pypi.org/trusted-publishers/) when a GitHub Release is published. Before the first release:
+
+1. On PyPI, create the `logsafe` project and add a trusted publisher for `tangchengxiang666/logsafe`, workflow `release.yml`, and the GitHub environment named `pypi`.
+2. In this GitHub repository, create an environment named `pypi`.
+3. Publish a GitHub Release. The workflow uploads the built distribution. Do not put a token in the repository.
 
 ## Usage
 
@@ -96,6 +104,7 @@ JSON (`--json`) is one object on stdout. stderr stays empty so the object can be
 | `--allowlist-file PATH` | One literal per line. Blank lines and `#` comments are ignored. |
 | `--pattern NAME=REGEX` | Extra detector. `NAME` is a lowercase identifier used in the marker. The whole match is redacted. Repeatable. The regex runs locally. |
 | `--config PATH` | Read `min_entropy`, `allowlist`, and `pattern` from a small TOML file. Repeatable flags are added to the file. `--min-entropy` replaces the file's number. |
+| `--clipboard` | Read the local clipboard and write the redacted text back. Do not combine with file paths. |
 
 Pass more than one file to redact each of them. Output starts each file with `--- path`. A directory is rejected. The command does not rewrite files in place.
 
@@ -140,6 +149,8 @@ Prefix shapes follow vendor documentation. The regular expressions are written f
 | `google_api_key` | `AIza` plus 35 characters from the API-key alphabet (39 total). |
 | `aliyun_access_key_id` | `LTAI` plus 16 to 21 letters or digits (20 to 25 characters total). Documented masks are 20 and 23 characters; 25 covers the longer IDs in the usual length check. The AccessKey secret is not matched by this rule. |
 | `tencent_secret_id` | `AKID` plus 32 letters or digits (36 characters total). The SecretKey is not matched by this rule. |
+| `volcengine_access_key_id` | `AKLT` plus 16 to 28 letters, digits, `_`, or `-` (20 to 32 characters total). The secret is not matched by this rule. |
+| `azure_sas_signature` | The `sig` query value on an Azure Storage shared access signature: 43 Base64 characters plus up to two `=` marks. The rest of the URL stays. |
 | `azure_account_key` | The base64 value after `AccountKey=` when it is 86 alphabet characters plus up to two `=` padding marks. |
 | `basic_auth` | The password inside an `Authorization: Basic` token. The username stays in the output. |
 | `npm_token` | `npm_` plus 36 alphanumeric characters. The checksum is not verified. |
@@ -189,6 +200,7 @@ These are deliberate, so a normal log does not turn into a wall of false alarms.
 - Public PEM keys and PGP blocks are not detected. Private keys that are not in PEM armor are not detected.
 - Secrets split across lines are missed. ANSI color sequences are removed before matching, and they are not left in the output. UTF-16 with a BOM is read as text. UTF-16 without a BOM is read as text when NUL bytes show the endianness, which is how PowerShell 5.1 pipes ASCII and how a file that contains an ASCII secret looks. A NUL that is not part of UTF-16 is still rejected as binary.
 - JWTs are recognized by structure, not by signature. `alg` is not checked against a trust list. A JWT broken across two lines is missed.
+- Huawei Cloud access keys have no published prefix, so a bare key is missed unless it sits on a credential label such as `secret`.
 - Custom formats are missed unless they hit the assignment rule or you pass `--pattern`.
 - `--allowlist` is a literal substring. A short, common fragment would hide unrelated secrets, so entries shorter than 8 characters are rejected. Prefer a long, distinctive literal.
 - The CLI reads the whole input into memory, up to 32 MiB, and does not rewrite files in place.
