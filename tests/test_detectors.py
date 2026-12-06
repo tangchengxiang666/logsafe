@@ -385,6 +385,13 @@ def test_high_entropy_assignment() -> None:
         assert_redacted(result.redacted, PASSWORD, "high_entropy_assignment")
 
 
+def test_short_mixed_assignment_is_redacted() -> None:
+    for text in ("secret: openIM123", "password=Admin123", "token=abcd1234"):
+        result = redact(text)
+        value = text.split()[-1].split("=", 1)[-1]
+        assert_redacted(result.redacted, value, "high_entropy_assignment")
+
+
 def test_assignment_near_misses() -> None:
     samples = (
         "password=password",
