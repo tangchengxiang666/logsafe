@@ -12,7 +12,7 @@ from logsafe.engine import redact
 from logsafe.model import Finding, RedactionResult
 
 try:
-    __version__ = version("logsafe")
+    __version__ = version("logsafe-redact")
 except PackageNotFoundError:
     __version__ = "0.4.0"
 

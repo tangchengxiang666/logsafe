@@ -29,13 +29,19 @@ To run the tests and the linter as well:
 pip install -e ".[dev]"
 ```
 
-Install from this repository until the first GitHub Release publishes the package. There is no background service. `pip install` only puts the `logsafe` command and the library on your Python path.
+After the first GitHub Release is on PyPI:
+
+```bash
+pip install logsafe-redact
+```
+
+The command remains `logsafe`, and the library is still imported as `logsafe`. The PyPI project is named `logsafe-redact` because `logsafe` is the same name as the existing `log-safe` project. There is no background service. `pip install` only puts the `logsafe` command and the library on your Python path.
 
 ### Publish to PyPI
 
 `.github/workflows/release.yml` publishes with [trusted publishing](https://docs.pypi.org/trusted-publishers/) when a GitHub Release is published. Before the first release:
 
-1. On PyPI, create the `logsafe` project and add a trusted publisher for `tangchengxiang666/logsafe`, workflow `release.yml`, and the GitHub environment named `pypi`.
+1. On PyPI, add a pending publisher for the project name `logsafe-redact`, repository `tangchengxiang666/logsafe`, workflow `release.yml`, and the GitHub environment named `pypi`.
 2. In this GitHub repository, create an environment named `pypi`.
 3. Publish a GitHub Release. The workflow uploads the built distribution. Do not put a token in the repository.
 
