@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 
 from logsafe import Finding, redact
-
 from tests.helpers import assert_absent, assert_redacted
 from tests.samples import GITHUB, LOW_ENTROPY, PASSWORD
 

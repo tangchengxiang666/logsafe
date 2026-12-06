@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from logsafe import redact
-
 from tests.helpers import assert_absent
 from tests.samples import ALL_SAMPLES, GITHUB, JWT, PASSWORD
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-
 # Lower numbers win when two matches cover the same characters.
 PRIORITY_PEM = 0
 PRIORITY_PREFIX = 1

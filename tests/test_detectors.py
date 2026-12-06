@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from logsafe import redact
-
 from tests.helpers import assert_len, assert_redacted
 from tests.samples import (
     AWS_ACCESS_KEY_ID,
@@ -13,13 +12,13 @@ from tests.samples import (
     AWS_TEMP_KEY_ID,
     BARE_HIGH,
     BEARER,
-    GITLAB,
-    GITLAB_LEGACY,
-    GITLAB_ROUTED,
     GITHUB,
     GITHUB_FINE,
     GITHUB_MIXED,
     GITHUB_OAUTH,
+    GITLAB,
+    GITLAB_LEGACY,
+    GITLAB_ROUTED,
     GOOGLE,
     JWT,
     JWT_NEAR,
