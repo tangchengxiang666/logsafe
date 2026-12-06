@@ -4,6 +4,7 @@
 
 - Add a static browser page under `web/`. Redaction runs locally in the browser.
 - The browser page can open local log files and download the redacted text. The files are not uploaded.
+- A long line stays inside its own pane and scrolls horizontally. It no longer squeezes the other pane.
 - A labeled secret shorter than 12 characters can be redacted. Values of 8 to 11 characters need two character classes and entropy of at least 2.5 bits per character, so `secret: openIM123` is caught. Values shorter than 8 characters, and single-class passphrases, stay unflagged.
 - An all-digit value on a credential label is redacted from 6 digits, as in `password: 123456`. Numbers that are not on such a label, and digit strings shorter than 6, stay.
 - The browser page reloads the redaction engine on each visit instead of keeping a cached copy.
