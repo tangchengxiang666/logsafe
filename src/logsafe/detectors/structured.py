@@ -12,6 +12,13 @@ URI passwords use the ``scheme://user:password@host`` form used by libpq,
 MySQL, MongoDB, Redis, and other URL-shaped connection strings. Only the
 password is replaced. The username and host stay so the redacted log is still
 readable.
+
+HTTP Basic credentials follow RFC 7617. The base64 token is ``user:password``.
+The password is replaced and the username is left in clear text.
+
+Azure Storage account keys are the base64 value after ``AccountKey=`` in a
+connection string. Microsoft documents that field in "Configure a connection
+string". A 512-bit key encodes to 88 characters. Shorter values are left alone.
 """
 
 from __future__ import annotations
@@ -26,6 +33,7 @@ from logsafe.model import (
     PRIORITY_BEARER,
     PRIORITY_JWT,
     PRIORITY_PEM,
+    PRIORITY_PREFIX,
     PRIORITY_URI,
     Span,
 )
@@ -44,6 +52,13 @@ _JWT = re.compile(
 
 _BEARER = re.compile(
     r"(?i)(?<![A-Za-z0-9])bearer\s+([A-Za-z0-9\-._~+/]{16,}={0,2})"
+)
+_BASIC = re.compile(
+    r"(?i)(?<![A-Za-z0-9])authorization:\s*basic\s+(?P<token>[A-Za-z0-9+/]+=*)"
+)
+# 86 alphabet characters plus up to two padding marks: an 88-character key.
+_ACCOUNT_KEY = re.compile(
+    r"(?i)(?<![A-Za-z0-9])accountkey\s*=\s*([A-Za-z0-9+/]{86}={0,2})"
 )
 
 # Driver suffixes such as postgresql+psycopg2 and mysql+pymysql are included.
@@ -151,4 +166,31 @@ def find_structured_spans(text: str) -> list[Span]:
         if is_placeholder(token):
             continue
         found.append(Span(match.start(1), match.end(1), "bearer_token", PRIORITY_BEARER))
+    found.extend(_basic_spans(text))
+    found.extend(_account_key_spans(text))
+    return found
+
+
+def _basic_spans(text: str) -> list[Span]:
+    found: list[Span] = []
+    for match in _BASIC.finditer(text):
+        token = match.group("token")
+        try:
+            decoded = base64.b64decode(token, validate=True).decode("utf-8")
+        except (ValueError, binascii.Error, UnicodeDecodeError):
+            continue
+        user, sep, password = decoded.partition(":")
+        if not sep or password == "" or any(char in user for char in "\r\n:"):
+            continue
+        marker = f"{user}:[REDACTED:basic_auth]"
+        found.append(
+            Span(match.start("token"), match.end("token"), "basic_auth", PRIORITY_BEARER, marker)
+        )
+    return found
+
+
+def _account_key_spans(text: str) -> list[Span]:
+    found: list[Span] = []
+    for match in _ACCOUNT_KEY.finditer(text):
+        found.append(Span(match.start(1), match.end(1), "azure_account_key", PRIORITY_PREFIX))
     return found

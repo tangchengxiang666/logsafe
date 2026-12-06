@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import base64
+
 from logsafe import redact
-from tests.helpers import assert_len, assert_redacted
+from tests.helpers import assert_absent, assert_len, assert_redacted
 from tests.samples import (
+    ALIYUN_ACCESS_KEY_ID,
+    ALIYUN_ACCESS_KEY_ID_LONG,
+    ALIYUN_ACCESS_KEY_ID_MID,
     AWS_ACCESS_KEY_ID,
     AWS_DOC_ACCESS_KEY,
     AWS_DOC_SECRET,
     AWS_SECRET,
     AWS_TEMP_KEY_ID,
+    AZURE_ACCOUNT_KEY,
     BARE_HIGH,
     BEARER,
     GITHUB,
@@ -23,6 +29,10 @@ from tests.samples import (
     JWT,
     JWT_NEAR,
     LOW_ENTROPY,
+    MODEL_ANTHROPIC,
+    MODEL_PLAIN,
+    MODEL_PROJECT,
+    NPM_TOKEN,
     PASSWORD,
     PEM,
     PUBLIC_PEM,
@@ -34,6 +44,7 @@ from tests.samples import (
     STRIPE_PUBLISHABLE,
     STRIPE_RESTRICTED,
     STRIPE_WEBHOOK,
+    TENCENT_SECRET_ID,
 )
 
 
@@ -52,6 +63,14 @@ def test_sample_shapes() -> None:
     assert_len(GITHUB_FINE, len("github_pat_") + 22 + 1 + 59)
     assert_len(GOOGLE, 39)
     assert_len(STRIPE, len("sk_live_") + 24)
+    assert_len(ALIYUN_ACCESS_KEY_ID, 20)
+    assert_len(ALIYUN_ACCESS_KEY_ID_MID, 23)
+    assert_len(ALIYUN_ACCESS_KEY_ID_LONG, 25)
+    assert_len(TENCENT_SECRET_ID, 36)
+    assert_len(AZURE_ACCOUNT_KEY, 88)
+    assert_len(NPM_TOKEN, 40)
+    assert_len(MODEL_PROJECT, len("sk-proj-") + 24)
+    assert_len(MODEL_PLAIN, len("sk-") + 32)
 
 
 def test_aws_access_key_ids() -> None:
@@ -145,6 +164,92 @@ def test_stripe_secret_keys_skip_publishable_keys() -> None:
     short = redact("stripe sk_live_short")
     if short.total != 0:
         raise AssertionError("short stripe key was flagged")
+
+
+def test_aliyun_npm_and_model_keys() -> None:
+    cases = (
+        (ALIYUN_ACCESS_KEY_ID, "aliyun_access_key_id"),
+        (ALIYUN_ACCESS_KEY_ID_MID, "aliyun_access_key_id"),
+        (ALIYUN_ACCESS_KEY_ID_LONG, "aliyun_access_key_id"),
+        (NPM_TOKEN, "npm_token"),
+        (MODEL_PROJECT, "model_api_key"),
+        (MODEL_ANTHROPIC, "model_api_key"),
+        (MODEL_PLAIN, "model_api_key"),
+    )
+    for secret, kind in cases:
+        result = redact(f"token {secret} end")
+        assert_redacted(result.redacted, secret, kind)
+        assert _kinds(f"token {secret} end") == {kind: 1}
+    glued = redact(f"令牌{ALIYUN_ACCESS_KEY_ID}已停用")
+    assert_redacted(glued.redacted, ALIYUN_ACCESS_KEY_ID, "aliyun_access_key_id")
+    labeled = redact(f"api_key={MODEL_PROJECT}")
+    assert_redacted(labeled.redacted, MODEL_PROJECT, "model_api_key")
+    if _kinds(f"api_key={MODEL_PROJECT}") != {"model_api_key": 1}:
+        raise AssertionError("model key was reported as a generic assignment")
+    for value in (
+        "LTAI" + "A" * 15,
+        "LTAI" + "A" * 22,
+        "npm_" + "N" * 35,
+        "npm_" + "N" * 37,
+        "sk-proj-" + "P" * 23,
+        "sk-" + "K" * 31,
+        "sk-tooshort",
+    ):
+        missed = redact(f"see {value} here")
+        if missed.total != 0:
+            raise AssertionError("vendor-prefix near miss was flagged")
+
+
+def test_camel_case_secret_names() -> None:
+    for text in (f"AccessKeySecret={PASSWORD}", f'"accessKeySecret": "{PASSWORD}"'):
+        result = redact(text)
+        assert_redacted(result.redacted, PASSWORD, "high_entropy_assignment")
+
+
+def test_tencent_secret_id_is_thirty_six_characters() -> None:
+    result = redact(f"id {TENCENT_SECRET_ID} end")
+    assert_redacted(result.redacted, TENCENT_SECRET_ID, "tencent_secret_id")
+    labeled = f"api_key={TENCENT_SECRET_ID}"
+    if _kinds(labeled) != {"tencent_secret_id": 1}:
+        raise AssertionError("tencent id was reported as a generic assignment")
+    for extra in (31, 33):
+        missed = redact("see " + "AKID" + ("T" * extra))
+        if missed.total != 0:
+            raise AssertionError("tencent near miss was flagged")
+
+
+def test_azure_account_key_requires_the_label() -> None:
+    result = redact(f"AccountKey={AZURE_ACCOUNT_KEY};")
+    assert_redacted(result.redacted, AZURE_ACCOUNT_KEY, "azure_account_key")
+    bare = redact(f"blob {AZURE_ACCOUNT_KEY} end")
+    if bare.total != 0:
+        raise AssertionError("unlabeled account key was flagged")
+    short = redact("AccountKey=" + ("A" * 20))
+    if short.total != 0:
+        raise AssertionError("short account key was flagged")
+
+
+def test_basic_auth_keeps_the_username() -> None:
+    token = base64.b64encode(f"app:{PASSWORD}".encode()).decode("ascii")
+    result = redact(f"Authorization: Basic {token}")
+    assert_absent(result.redacted, PASSWORD)
+    assert_absent(result.redacted, token)
+    if "app:[REDACTED:basic_auth]" not in result.redacted:
+        raise AssertionError("basic auth did not keep only the username")
+    if _kinds(f"Authorization: Basic {token}") != {"basic_auth": 1}:
+        raise AssertionError("basic auth finding was wrong")
+    not_a_pair = base64.b64encode(b"notavalidpair").decode("ascii")
+    missed = redact(f"Authorization: Basic {not_a_pair}")
+    if missed.total != 0:
+        raise AssertionError("basic token without a colon was flagged")
+
+
+def test_ansi_sequences_are_removed() -> None:
+    text = f"\x1b[31m{GITHUB}\x1b[0m"
+    result = redact(text)
+    assert_redacted(result.redacted, GITHUB, "github_token")
+    if "\x1b" in result.redacted:
+        raise AssertionError("ansi sequence was left in the output")
 
 
 def test_google_api_key() -> None:

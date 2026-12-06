@@ -6,7 +6,7 @@ logsafe 用来在你把日志、配置片段或命令输出贴到聊天、Issue 
 
 它只在本机运行。核心路径不会发起网络请求，没有遥测，也不需要账号。
 
-这是 0.1 版。它是一个小而完整的本地过滤器，不是托管扫描服务，也不是套在别的产品外面的壳。
+这是 0.3 版。它是一个小而完整的本地过滤器，不是托管扫描服务，也不是套在别的产品外面的壳。
 
 ## 它不是什么
 
@@ -29,7 +29,7 @@ pip install -e .
 pip install -e ".[dev]"
 ```
 
-0.1 还没有发布到 PyPI。请从源码树安装。安装过程只是把 `logsafe` 命令和库放到当前 Python 环境里，没有后台服务。
+在通过 GitHub Release 发布到 PyPI 之前，请从本仓库安装。发布流程使用可信发布（`.github/workflows/release.yml`）。安装只是把 `logsafe` 命令和库放到当前 Python 环境里，没有后台服务。
 
 ## 用法
 
@@ -38,6 +38,12 @@ logsafe redact path/to/app.log
 cat app.log | logsafe redact
 logsafe redact --json path/to/app.log
 logsafe redact --list path/to/app.log
+```
+
+在 Windows PowerShell 5.1 里，把文件路径直接传给命令。`Get-Content` 的管道经常是 UTF-16，logsafe 可以读，但传路径更稳妥。标准输出和标准错误是 UTF-8。控制台里的中文如果乱码，先执行 `chcp 65001`，或改用 PowerShell 7。
+
+```powershell
+logsafe redact .\app.log
 ```
 
 `logsafe redact` 把打码后的文本写到标准输出，把简短汇总写到标准错误。`logsafe --help` 和 `logsafe redact --help` 会列出全部参数和退出码。
@@ -89,6 +95,15 @@ logsafe: 3 secrets redacted
 | `--allowlist TEXT` | 匹配内容如果包含这段字面量，就保留不打码。至少 8 个字符，可重复。这段字面量本身不会被写进输出。 |
 | `--allowlist-file PATH` | 从文件读取允许列表，一行一条。空行和 `#` 注释会跳过。 |
 | `--pattern NAME=REGEX` | 额外探测器。`NAME` 是小写标识符，会出现在打码标记里。正则匹配到的整段都会被替换。可重复。正则只在本地执行。 |
+| `--config PATH` | 从一份小的 TOML 里读 `min_entropy`、`allowlist` 和 `pattern`。可重复的开关会加到文件内容后面。`--min-entropy` 替换文件里的数字。 |
+
+可以一次传入多个文件，每个文件单独打码、单独计数。输出用 `--- 路径` 分开。目录会被拒绝。命令不会改原文件。
+
+```toml
+min_entropy = 3.5
+allowlist = ["distinct-literal"]
+pattern = ["widget_key=widget_[0-9]{16}"]
+```
 
 路径写成 `-`，或者不写路径，就从标准输入读。如果标准输入是终端，又没有给文件，logsafe 会以退出码 2 结束，而不是干等。
 
@@ -123,6 +138,12 @@ result.total
 | `stripe_secret_key` | `sk_live_`、`sk_test_`、`rk_live_`、`rk_test_` 再加至少 24 位字母数字。 |
 | `stripe_webhook_secret` | `whsec_` 再加至少 24 位字母数字。 |
 | `google_api_key` | `AIza` 再加 35 位 API key 字母表中的字符（一共 39 位）。 |
+| `aliyun_access_key_id` | `LTAI` 再加 16 到 21 位字母或数字（一共 20 到 25 位）。文档里的掩码示例是 20 位和 23 位；25 位用来盖住常见长度检查里更长的那一档。这条规则不匹配 AccessKey Secret。 |
+| `tencent_secret_id` | `AKID` 再加 32 位字母或数字（一共 36 位）。这条规则不匹配 SecretKey。 |
+| `azure_account_key` | `AccountKey=` 后面的 base64。主体 86 位，末尾最多两个 `=`。 |
+| `basic_auth` | `Authorization: Basic` 里的密码。用户名留在输出里。 |
+| `npm_token` | `npm_` 再加 36 位字母数字。不校验校验和。 |
+| `model_api_key` | `sk-proj-` 或 `sk-ant-` 再加至少 24 位令牌字符，或者 `sk-` 再加至少 32 位字母数字。 |
 | `jwt` | 三段 base64url。头部要能解成带 `alg` 的 JSON，载荷要是 JSON 对象。不校验签名。 |
 | `pem_private_key` | 从 `BEGIN ... PRIVATE KEY` 到对应的 `END`，包括 RSA、EC、DSA、OPENSSH 和 ENCRYPTED。 |
 | `postgres_uri`、`mysql_uri`、`mongodb_uri`、`redis_uri` | `scheme://user:password@host`。包括 `postgresql+driver`、`mysql+driver`、`mongodb+srv`、`redis` 和 `rediss`。只替换密码。 |
@@ -130,7 +151,7 @@ result.total
 | `bearer_token` | `Bearer ` 后面的令牌。如果它本身是 JWT，则记成 `jwt`。 |
 | `high_entropy_assignment` | 赋给 `password`、`passwd`、`pwd`、`secret`、`token`、`api_key`、`access_key`、`client_secret`、`private_key` 及相近写法的值，长度至少 12。`db_password` 这类前缀也算。中文标签 `密码`、`口令`、`密钥`、`秘钥`、`令牌` 也算。值要达到熵阈值，并且至少包含两类字符。 |
 
-两处探测器盖住同一段字符时，保留更具体的那个。赋给 `api_key` 的 GitHub token 记为 `github_token`，不记成普通赋值。`Bearer` 后面的 JWT 记为 `jwt`。
+两处探测器盖住同一段字符时，保留更具体的那个。赋给 `api_key` 的 GitHub token 记为 `github_token`，不记成普通赋值。`Bearer` 后面的 JWT 记为 `jwt`。`accessKeySecret` 和 `secretAccessKey` 也算凭据字段名，包括驼峰写法。
 
 AWS 文档里公开的示例 access key ID 和示例 secret access key，以及较早 Stripe 文档里的示例 secret key，会被忽略。它们在教程里到处都是，并不是正在使用的凭据。其他符合形状的字符串仍会打码。
 
@@ -166,7 +187,7 @@ logsafe redact --exit-zero build.log
 - 占位符会跳过：`password`、`changeme`、`${VAR}`、`<token>`、由 `x` 或 `*` 组成的掩码，以及同类的明显填充值。
 - URI 里短于 6 位的密码，或密码本身是上述占位符的，会留着。密码里如果有未编码的 `@`，匹配会在那里截断。用户名和主机是有意保留的，方便你还认得这条日志。赋给 `token` 这类键的整段 URL 不会被整段删掉；查询参数本身如果叫 `api_key`、`token` 等，仍会按赋值规则检查。
 - 公钥 PEM 和 PGP 块不检测。没有 PEM 装甲的私钥不检测。
-- 被断行拆开、夹了 ANSI 颜色码，或存成 UTF-16 的密钥会漏掉。UTF-16 文件含有 NUL，会被当成二进制拒绝。
+- 被断行拆开的密钥会漏掉。ANSI 颜色序列会在匹配前去掉，输出里也不保留。带 BOM 的 UTF-16 会按文本读取。不带 BOM 的 UTF-16，在 NUL 能表明字节序时也会按文本读取。PowerShell 5.1 的管道，以及文件里夹着 ASCII 密钥时，就是这个形状。不属于 UTF-16 的 NUL 仍会当成二进制拒绝。
 - JWT 只认结构，不认签名，也不检查 `alg` 是否在信任列表里。断成两行的 JWT 会漏掉。
 - 自定义格式默认检测不到，除非它撞上赋值规则，或者你自己传了 `--pattern`。
 - `--allowlist` 是字面量子串。太短、太常见的片段会把不相干的密钥也放过去，所以短于 8 个字符的条目会被拒绝。请用足够长、足够独特的字面量。
@@ -184,7 +205,7 @@ pytest
 
 ## 以后
 
-编辑器插件和自定义 YAML 规则集不在 0.1 的范围内。在那之前，一次性的额外形状用 `--pattern` 即可。
+编辑器插件和自定义 YAML 规则集仍然不做。`--config` 只保存已经存在的那些开关。一次性的额外形状继续用 `--pattern`。
 
 ## 许可证
 

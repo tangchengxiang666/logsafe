@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 - 2026-12-06
+
+- Drop ANSI color sequences before redacting, including from the pasted text.
+- Treat camel-case `accessKeySecret` and `secretAccessKey` as credential labels.
+- Accept more than one file in one command. Each file is counted on its own. Directories are still rejected.
+- Redact Tencent Cloud SecretIds (`AKID` plus 32 alphanumeric characters, 36 total). The SecretKey is not matched by this rule.
+- Redact Azure Storage `AccountKey=` values that are 88-character base64 keys.
+- Redact the password in HTTP Basic credentials and leave the username visible.
+- Read `min_entropy`, `allowlist`, and `pattern` from a small TOML file via `--config`.
+
+## 0.2.0 - 2026-12-06
+
+- Redact Alibaba Cloud AccessKey IDs (`LTAI` plus 16 to 21 alphanumeric characters), npm access tokens (`npm_` plus 36 characters), and model API keys (`sk-proj-`, `sk-ant-`, and `sk-` plus at least 32 alphanumeric characters).
+- Read UTF-16 input when a BOM is present or when NUL bytes show the endianness. Write stdout and stderr as UTF-8.
+- Test on Python 3.9 through 3.12, on Ubuntu and Windows.
+- Publish to PyPI from a GitHub Release with trusted publishing.
+
 ## 0.1.0 - 2026-12-06
 
 First release.

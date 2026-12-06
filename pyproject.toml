@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "logsafe"
-version = "0.1.0"
+version = "0.3.0"
 description = "Redact secrets from logs and command output before you paste them."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -24,6 +24,12 @@ classifiers = [
     "Topic :: Security",
     "Topic :: Text Processing",
 ]
+
+[project.urls]
+Homepage = "https://github.com/tangchengxiang666/logsafe"
+Repository = "https://github.com/tangchengxiang666/logsafe"
+Changelog = "https://github.com/tangchengxiang666/logsafe/blob/main/CHANGELOG.md"
+Issues = "https://github.com/tangchengxiang666/logsafe/issues"
 
 [project.scripts]
 logsafe = "logsafe.cli:main"

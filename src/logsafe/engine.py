@@ -14,6 +14,10 @@ from logsafe.model import PRIORITY_EXTRA, Finding, RedactionResult, Span
 
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
 _MIN_ALLOWLIST = 8
+# CSI, OSC, and single-character Fe escapes. Command output wraps tokens in these.
+_ANSI = re.compile(
+    r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]"
+)
 
 
 def redact(
@@ -42,6 +46,7 @@ def redact(
     entropy = _check_entropy(min_entropy)
     terms = _check_allowlist(allowlist)
     compiled = _compile_extra(extra_patterns)
+    text = _ANSI.sub("", text)
 
     spans = find_builtin_spans(text, min_entropy=entropy)
     spans.extend(_extra_spans(text, compiled))
@@ -127,6 +132,6 @@ def _select(spans: list[Span]) -> list[Span]:
 def _apply(text: str, spans: list[Span]) -> str:
     redacted = text
     for span in sorted(spans, key=lambda item: item.start, reverse=True):
-        marker = f"[REDACTED:{span.kind}]"
+        marker = span.marker if span.marker is not None else f"[REDACTED:{span.kind}]"
         redacted = redacted[: span.start] + marker + redacted[span.end :]
     return redacted

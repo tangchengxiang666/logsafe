@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from logsafe import __version__
 from tests.helpers import assert_absent
 from tests.samples import GITHUB, PASSWORD, PEM
 
@@ -40,8 +41,8 @@ def test_help_and_version() -> None:
         if flag not in redact_text:
             raise AssertionError(f"redact help is missing {flag}")
     version = _run(["--version"])
-    if version.returncode != 0 or b"0.1.0" not in version.stdout:
-        raise AssertionError("version output was not 0.1.0")
+    if version.returncode != 0 or __version__.encode() not in version.stdout:
+        raise AssertionError("version output did not match the package version")
 
 
 def test_file_redaction_and_stderr_summary(tmp_path: Path) -> None:
@@ -131,6 +132,22 @@ def test_empty_input() -> None:
         raise AssertionError("empty input was not a clean success")
 
 
+def test_utf16_input_is_redacted(tmp_path: Path) -> None:
+    text = f"日志 {GITHUB}\n"
+    for encoding in ("utf-16", "utf-16-le", "utf-16-be"):
+        path = tmp_path / f"{encoding}.log"
+        path.write_bytes(text.encode(encoding))
+        result = _run(["redact", "--quiet", str(path)])
+        if result.returncode != 1:
+            raise AssertionError(f"{encoding} input was not redacted")
+        stdout = result.stdout.decode("utf-8")
+        if "日志" not in stdout:
+            raise AssertionError(f"{encoding} output dropped the surrounding text")
+        assert_absent(stdout, GITHUB)
+        if GITHUB.encode() in result.stderr:
+            raise AssertionError(f"{encoding} summary echoed the secret")
+
+
 def test_binary_input_is_refused_without_echoing_it() -> None:
     blob = b"\x00prefix-" + GITHUB.encode() + b"-suffix"
     result = _run(["redact"], blob)
@@ -207,6 +224,68 @@ def test_pem_fixture_via_stdin() -> None:
         raise AssertionError("pem body was left in the output")
     if b"[REDACTED:pem_private_key]" not in result.stdout:
         raise AssertionError("pem marker missing")
+
+
+def test_several_files_are_reported_separately(tmp_path: Path) -> None:
+    first = tmp_path / "a.log"
+    second = tmp_path / "b.log"
+    first.write_text(f"{GITHUB}\n", encoding="utf-8")
+    second.write_text("clean line\n", encoding="utf-8")
+    result = _run(["redact", str(first), str(second)])
+    if result.returncode != 1:
+        raise AssertionError("a file with a secret did not exit 1")
+    stdout = result.stdout.decode()
+    stderr = result.stderr.decode()
+    assert_absent(stdout, GITHUB)
+    assert_absent(stderr, GITHUB)
+    if f"--- {first}" not in stdout or f"--- {second}" not in stdout:
+        raise AssertionError("file sections were not separated")
+    if "clean line" not in stdout:
+        raise AssertionError("the clean file was dropped")
+    if str(first) not in stderr or str(second) not in stderr:
+        raise AssertionError("stderr did not count the files separately")
+    directory = _run(["redact", str(tmp_path), str(first)])
+    if directory.returncode != 2 or b"directory" not in directory.stderr:
+        raise AssertionError("a directory in a file list was accepted")
+
+
+def test_config_file_supplies_entropy_and_flags(tmp_path: Path) -> None:
+    config = tmp_path / "logsafe.toml"
+    config.write_text(
+        "\n".join(
+            (
+                "# local paste settings",
+                "min_entropy = 3.0",
+                "allowlist = [",
+                f'  "{GITHUB}",',
+                "]",
+                'pattern = ["widget_key=widget_[0-9]{16}"]',
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    low = _run(["redact", "--config", str(config), "--quiet"], b"password=a1b2c3d4a1b2c3d4\n")
+    if low.returncode != 1 or b"[REDACTED:high_entropy_assignment]" not in low.stdout:
+        raise AssertionError("config entropy was not applied")
+    allowed = _run(
+        ["redact", "--config", str(config), "--quiet"],
+        f"use {GITHUB}\n".encode(),
+    )
+    if allowed.returncode != 0 or GITHUB.encode() not in allowed.stdout:
+        raise AssertionError("config allowlist was not applied")
+    custom = _run(
+        ["redact", "--config", str(config), "--quiet"],
+        b"id widget_0123456789012345",
+    )
+    if b"[REDACTED:widget_key]" not in custom.stdout:
+        raise AssertionError("config pattern was not applied")
+    override = _run(
+        ["redact", "--config", str(config), "--min-entropy", "3.5", "--quiet"],
+        b"password=a1b2c3d4a1b2c3d4\n",
+    )
+    if override.returncode != 0 or b"[REDACTED:" in override.stdout:
+        raise AssertionError("command-line entropy did not replace the config")
 
 
 def test_tty_without_a_file(monkeypatch: pytest.MonkeyPatch) -> None:
