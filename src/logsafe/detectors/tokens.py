@@ -30,6 +30,10 @@ Sources:
   signing secrets use ``whsec_``.
 - Google API keys: the ``AIza`` prefix and 39-character form documented for
   Google API keys.
+- Tencent Cloud SecretId is 36 characters and starts with ``AKID``.
+  COS "Obtaining Security Credentials" states the 36-character length, and
+  the API signature example uses the ``AKID`` prefix. The 32-character
+  SecretKey is not matched here.
 - Alibaba Cloud AccessKey IDs start with ``LTAI``. Security Center, "Best
   practices for preventing AccessKey and credential leaks", and the SLS
   built-in ``ACCESSKEY`` mask. The docs do not publish a single length.
@@ -93,6 +97,7 @@ _STRIPE = re.compile(_bounded(r"(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}"))
 _STRIPE_WEBHOOK = re.compile(_bounded(r"whsec_[0-9A-Za-z]{24,}"))
 _GOOGLE = re.compile(_bounded(r"AIza[0-9A-Za-z_-]{35}"))
 _ALIYUN = re.compile(_bounded(r"LTAI[A-Za-z0-9]{16,21}"))
+_TENCENT = re.compile(_bounded(r"AKID[A-Za-z0-9]{32}"))
 _NPM = re.compile(_bounded(r"npm_[A-Za-z0-9]{36}"))
 _MODEL = re.compile(
     _bounded(r"sk-(?:proj-|ant-)[A-Za-z0-9_-]{24,}|sk-[A-Za-z0-9]{32,}")
@@ -124,6 +129,7 @@ def find_token_spans(text: str) -> list[Span]:
     found.extend(_spans(_STRIPE_WEBHOOK, text, "stripe_webhook_secret"))
     found.extend(_spans(_GOOGLE, text, "google_api_key"))
     found.extend(_spans(_ALIYUN, text, "aliyun_access_key_id"))
+    found.extend(_spans(_TENCENT, text, "tencent_secret_id"))
     found.extend(_spans(_NPM, text, "npm_token"))
     found.extend(_spans(_MODEL, text, "model_api_key"))
     return found

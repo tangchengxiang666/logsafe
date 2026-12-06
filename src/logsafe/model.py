@@ -16,12 +16,17 @@ PRIORITY_EXTRA = 6
 
 @dataclass(frozen=True)
 class Span:
-    """A half-open range to replace. Internal to the engine."""
+    """A half-open range to replace. Internal to the engine.
+
+    ``marker`` overrides the default ``[REDACTED:kind]`` text. Basic
+    authentication uses it so the username stays visible.
+    """
 
     start: int
     end: int
     kind: str
     priority: int
+    marker: str | None = None
 
 
 @dataclass(frozen=True)

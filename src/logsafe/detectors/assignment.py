@@ -4,9 +4,10 @@ This is the noisy detector, so it is strict on purpose. A value is redacted
 only when all of the following hold:
 
 - It is assigned to a credential-like key (``password``, ``secret``, ``token``,
-  ``api_key``, and a few close variants, including the Chinese labels 密码, 口令,
-  密钥, 秘钥, and 令牌). The key must be a whole word or a suffix after ``_``
-  or ``-`` (``db_password`` counts, ``tokenizer`` and ``mytoken`` do not).
+  ``api_key``, and a few close variants, including camel-case
+  ``accessKeySecret`` and ``secretAccessKey``, and the Chinese labels 密码,
+  口令, 密钥, 秘钥, and 令牌). The key must be a whole word or a suffix after
+  ``_`` or ``-`` (``db_password`` counts, ``tokenizer`` and ``mytoken`` do not).
 - It is at least 12 characters.
 - It is not a placeholder (``password``, ``${VAR}``, ``<token>``, ``xxxx``).
 - It is not a filesystem path or a URL. Embedded URI passwords are handled
@@ -33,6 +34,7 @@ _MIN_LENGTH = 12
 
 # Longer and more specific names come first.
 _KEY = (
+    r"access[_-]?key[_-]?secret|secret[_-]?access[_-]?key|"
     r"client[_-]?secret|auth[_-]?token|access[_-]?token|refresh[_-]?token|"
     r"private[_-]?key|access[_-]?key|api[_-]?key|apikey|"
     r"password|passwd|pwd|secret|"

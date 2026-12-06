@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import TextIO
 
 from logsafe import __version__, redact
+from logsafe.config import load_config
 from logsafe.detectors.assignment import DEFAULT_MIN_ENTROPY
-from logsafe.model import Finding
+from logsafe.model import Finding, RedactionResult
 
 # Paste-sized logs. A larger file is more likely a dump than a chat snippet,
 # and reading it whole would risk swapping a secret-laden buffer.
@@ -75,8 +76,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     redact_parser.add_argument(
         "path",
-        nargs="?",
-        help="File to read. Omit it, or pass -, to read stdin.",
+        nargs="*",
+        help="Files to read. Omit them, or pass a single -, to read stdin.",
     )
     redact_parser.add_argument(
         "--json",
@@ -101,11 +102,19 @@ def _parser() -> argparse.ArgumentParser:
     redact_parser.add_argument(
         "--min-entropy",
         type=float,
-        default=DEFAULT_MIN_ENTROPY,
+        default=None,
         metavar="BITS",
         help=(
             "Shannon threshold for labeled high-entropy values "
             f"(default {DEFAULT_MIN_ENTROPY:g}, range 0 to 8). Prefix detectors ignore this."
+        ),
+    )
+    redact_parser.add_argument(
+        "--config",
+        metavar="PATH",
+        help=(
+            "TOML file with min_entropy, allowlist, and pattern. "
+            "Command-line flags are added on top; --min-entropy replaces the file."
         ),
     )
     redact_parser.add_argument(
@@ -144,43 +153,113 @@ def _parser() -> argparse.ArgumentParser:
 
 def _cmd_redact(args: argparse.Namespace) -> int:
     try:
-        text = _read_input(args.path)
-        allowlist = list(args.allowlist)
-        for raw_path in args.allowlist_file:
-            allowlist.extend(_read_allowlist_file(Path(raw_path)))
-        patterns = [_parse_pattern(item) for item in args.pattern]
-        result = redact(
-            text,
-            min_entropy=args.min_entropy,
-            allowlist=allowlist,
-            extra_patterns=patterns,
-        )
+        entropy, allowlist, patterns = _settings(args)
+        paths = list(args.path)
+        if not paths or paths == ["-"]:
+            results = [(None, _redact_one(_read_input(None), entropy, allowlist, patterns))]
+        else:
+            if "-" in paths:
+                raise InputError("pass files or stdin, not both")
+            results = []
+            for path in paths:
+                text = _read_input(path)
+                results.append((path, _redact_one(text, entropy, allowlist, patterns)))
     except (InputError, ValueError, OSError) as exc:
         _error(str(exc))
         return 2
 
+    several = len(results) > 1
+    total = sum(item.total for _, item in results)
     if args.json:
+        _write_json(results, several, args.list)
+    elif args.list:
+        for label, result in results:
+            header = label if several else None
+            _write_summary(sys.stdout, result.findings, result.total, header=header)
+        if several:
+            sys.stdout.write(f"total: {total}\n")
+    else:
+        for label, result in results:
+            if several and label is not None:
+                sys.stdout.write(f"--- {label}\n")
+            sys.stdout.write(result.redacted)
+            if several and result.redacted and not result.redacted.endswith("\n"):
+                sys.stdout.write("\n")
+        if not args.quiet:
+            if several:
+                for label, result in results:
+                    _write_summary(sys.stderr, result.findings, result.total, header=label)
+                sys.stderr.write(f"total: {total}\n")
+            else:
+                result = results[0][1]
+                header = (
+                    f"logsafe: {result.total} secret{'s' if result.total != 1 else ''} redacted"
+                    if result.total
+                    else "logsafe: no secrets found"
+                )
+                _write_summary(sys.stderr, result.findings, result.total, header=header)
+
+    if total and not args.exit_zero:
+        return 1
+    return 0
+
+
+def _settings(args: argparse.Namespace) -> tuple[float, list[str], list[tuple[str, str]]]:
+    entropy = DEFAULT_MIN_ENTROPY
+    allowlist: list[str] = []
+    pattern_text: list[str] = []
+    if args.config:
+        loaded = load_config(Path(args.config))
+        if loaded.min_entropy is not None:
+            entropy = loaded.min_entropy
+        allowlist.extend(loaded.allowlist)
+        pattern_text.extend(loaded.patterns)
+    if args.min_entropy is not None:
+        entropy = args.min_entropy
+    allowlist.extend(args.allowlist)
+    for raw_path in args.allowlist_file:
+        allowlist.extend(_read_allowlist_file(Path(raw_path)))
+    pattern_text.extend(args.pattern)
+    return entropy, allowlist, [_parse_pattern(item) for item in pattern_text]
+
+
+def _redact_one(
+    text: str,
+    entropy: float,
+    allowlist: list[str],
+    patterns: list[tuple[str, str]],
+) -> RedactionResult:
+    return redact(
+        text,
+        min_entropy=entropy,
+        allowlist=allowlist,
+        extra_patterns=patterns,
+    )
+
+
+def _write_json(
+    results: list[tuple[str | None, RedactionResult]],
+    several: bool,
+    summary_only: bool,
+) -> None:
+    def one(label: str | None, result: RedactionResult) -> dict[str, object]:
         payload: dict[str, object] = {}
-        if not args.list:
+        if several and label is not None:
+            payload["path"] = label
+        if not summary_only:
             payload["redacted"] = result.redacted
         payload["findings"] = [{"type": item.type, "count": item.count} for item in result.findings]
         payload["total"] = result.total
-        sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
-    elif args.list:
-        _write_summary(sys.stdout, result.findings, result.total, header=None)
-    else:
-        sys.stdout.write(result.redacted)
-        if not args.quiet:
-            header = (
-                f"logsafe: {result.total} secret{'s' if result.total != 1 else ''} redacted"
-                if result.total
-                else "logsafe: no secrets found"
-            )
-            _write_summary(sys.stderr, result.findings, result.total, header=header)
+        return payload
 
-    if result.total and not args.exit_zero:
-        return 1
-    return 0
+    if not several:
+        body: object = one(None, results[0][1])
+    else:
+        body = {
+            "files": [one(label, result) for label, result in results],
+            "total": sum(item.total for _, item in results),
+        }
+    sys.stdout.write(json.dumps(body, indent=2, ensure_ascii=False) + "\n")
 
 
 def _write_summary(

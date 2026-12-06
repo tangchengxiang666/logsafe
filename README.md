@@ -6,7 +6,7 @@ logsafe redacts secrets from logs, config snippets, and command output before yo
 
 It runs entirely on your machine. It does not open a network connection, send telemetry, or require an account.
 
-This is v0.2. It is a small, local filter, not a hosted scanner and not a wrapper around another product.
+This is v0.3. It is a small, local filter, not a hosted scanner and not a wrapper around another product.
 
 ## What it is not
 
@@ -95,6 +95,15 @@ JSON (`--json`) is one object on stdout. stderr stays empty so the object can be
 | `--allowlist TEXT` | If a match contains this literal, leave it. At least 8 characters. Repeatable. The literal is not written to the output. |
 | `--allowlist-file PATH` | One literal per line. Blank lines and `#` comments are ignored. |
 | `--pattern NAME=REGEX` | Extra detector. `NAME` is a lowercase identifier used in the marker. The whole match is redacted. Repeatable. The regex runs locally. |
+| `--config PATH` | Read `min_entropy`, `allowlist`, and `pattern` from a small TOML file. Repeatable flags are added to the file. `--min-entropy` replaces the file's number. |
+
+Pass more than one file to redact each of them. Output starts each file with `--- path`. A directory is rejected. The command does not rewrite files in place.
+
+```toml
+min_entropy = 3.5
+allowlist = ["distinct-literal"]
+pattern = ["widget_key=widget_[0-9]{16}"]
+```
 
 Pass `-` or omit the path to read stdin. If stdin is a terminal and you did not pass a file, logsafe exits 2 instead of waiting.
 
@@ -130,6 +139,9 @@ Prefix shapes follow vendor documentation. The regular expressions are written f
 | `stripe_webhook_secret` | `whsec_` plus at least 24 alphanumeric characters. |
 | `google_api_key` | `AIza` plus 35 characters from the API-key alphabet (39 total). |
 | `aliyun_access_key_id` | `LTAI` plus 16 to 21 letters or digits (20 to 25 characters total). Documented masks are 20 and 23 characters; 25 covers the longer IDs in the usual length check. The AccessKey secret is not matched by this rule. |
+| `tencent_secret_id` | `AKID` plus 32 letters or digits (36 characters total). The SecretKey is not matched by this rule. |
+| `azure_account_key` | The base64 value after `AccountKey=` when it is 86 alphabet characters plus up to two `=` padding marks. |
+| `basic_auth` | The password inside an `Authorization: Basic` token. The username stays in the output. |
 | `npm_token` | `npm_` plus 36 alphanumeric characters. The checksum is not verified. |
 | `model_api_key` | `sk-proj-` or `sk-ant-` plus at least 24 token characters, or `sk-` plus at least 32 alphanumeric characters. |
 | `jwt` | Three base64url segments whose header is JSON containing `alg` and whose payload is a JSON object. The signature is not checked. |
@@ -139,7 +151,7 @@ Prefix shapes follow vendor documentation. The regular expressions are written f
 | `bearer_token` | The token after `Bearer `, when it is not itself a JWT. |
 | `high_entropy_assignment` | A value of at least 12 characters assigned to `password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `access_key`, `client_secret`, `private_key`, and close variants, including after a prefix such as `db_password`. Chinese labels `密码`, `口令`, `密钥`, `秘钥`, and `令牌` are included. The value must clear the entropy threshold and use at least two character classes. |
 
-When two detectors cover the same characters, the more specific one is kept. A GitHub token assigned to `api_key` is reported as `github_token`, not as a generic assignment. A JWT after `Bearer` is reported as `jwt`.
+When two detectors cover the same characters, the more specific one is kept. A GitHub token assigned to `api_key` is reported as `github_token`, not as a generic assignment. A JWT after `Bearer` is reported as `jwt`. `accessKeySecret` and `secretAccessKey` count as credential labels, including the camel-case form.
 
 The sample access key ID and sample secret access key published in the AWS documentation, and the sample secret key published in older Stripe documentation, are ignored. They show up in tutorials constantly and are not live credentials. Anything else with those shapes is still redacted.
 
@@ -175,7 +187,7 @@ These are deliberate, so a normal log does not turn into a wall of false alarms.
 - Placeholder values are skipped: `password`, `changeme`, `${VAR}`, `<token>`, masks of `x` or `*`, and the same kind of obvious filler.
 - URI passwords shorter than 6 characters, or whose value is one of those placeholders, are left alone. An `@` inside a password cuts the match short unless it is percent-encoded. The username and host are kept on purpose. A URL assigned to a key such as `token` is not removed as a whole; a credential-like query parameter (`api_key`, `token`, and the same list) is still checked.
 - Public PEM keys and PGP blocks are not detected. Private keys that are not in PEM armor are not detected.
-- Secrets split across lines or wrapped in ANSI color codes are missed. UTF-16 with a BOM is read as text. UTF-16 without a BOM is read as text when NUL bytes show the endianness, which is how PowerShell 5.1 pipes ASCII and how a file that contains an ASCII secret looks. A NUL that is not part of UTF-16 is still rejected as binary.
+- Secrets split across lines are missed. ANSI color sequences are removed before matching, and they are not left in the output. UTF-16 with a BOM is read as text. UTF-16 without a BOM is read as text when NUL bytes show the endianness, which is how PowerShell 5.1 pipes ASCII and how a file that contains an ASCII secret looks. A NUL that is not part of UTF-16 is still rejected as binary.
 - JWTs are recognized by structure, not by signature. `alg` is not checked against a trust list. A JWT broken across two lines is missed.
 - Custom formats are missed unless they hit the assignment rule or you pass `--pattern`.
 - `--allowlist` is a literal substring. A short, common fragment would hide unrelated secrets, so entries shorter than 8 characters are rejected. Prefer a long, distinctive literal.
@@ -193,7 +205,7 @@ The test suite includes a true positive for each detector, near misses, several 
 
 ## Later
 
-Editor plugins and custom YAML rulesets are out of scope for 0.1. The `--pattern` flag covers a one-off extra shape until then.
+Editor plugins and a custom YAML ruleset stay out of scope. `--config` only stores the flags that already exist. A one-off shape still uses `--pattern`.
 
 ## License
 
