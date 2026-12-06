@@ -1,0 +1,171 @@
+:root {
+  color-scheme: light;
+  --paper: #f3efe6;
+  --ink: #1c1915;
+  --muted: #5c564c;
+  --line: #d9d0c2;
+  --stamp: #1f6b4a;
+  --stamp-soft: #e5f2eb;
+  --danger: #8c2f2f;
+  --pane: #fffdf8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    linear-gradient(180deg, rgba(31, 107, 74, 0.08), transparent 220px),
+    var(--paper);
+  color: var(--ink);
+  font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+.top,
+main {
+  width: min(1100px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 36px 0 12px;
+}
+
+h1 {
+  margin: 8px 0 0;
+  font-size: 40px;
+  letter-spacing: -0.04em;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.lead,
+.links,
+#status,
+#total,
+.findings li {
+  color: var(--muted);
+}
+
+.mark {
+  display: inline-block;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--stamp-soft);
+  color: var(--stamp);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+a {
+  color: var(--stamp);
+}
+
+#status {
+  min-height: 1.4em;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.pane-head,
+.actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+label {
+  font-weight: 650;
+}
+
+textarea {
+  width: 100%;
+  min-height: 320px;
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pane);
+  color: var(--ink);
+  font: 14px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+  resize: vertical;
+}
+
+button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  padding: 8px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.primary {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.actions {
+  margin: 16px 0;
+}
+
+.findings ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.findings li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+#status.error {
+  color: var(--danger);
+}
+
+@media (max-width: 800px) {
+  .top,
+  .panes,
+  .links {
+    display: block;
+  }
+
+  .links {
+    margin-top: 12px;
+  }
+
+  textarea {
+    min-height: 220px;
+  }
+}

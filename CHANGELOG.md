@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a static browser page under `web/`. Redaction runs locally in the browser.
+
 ## 0.4.0 - 2026-12-06
 
 - The PyPI project name is `logsafe-redact`. The command and the import name stay `logsafe`.

@@ -1,0 +1,15 @@
+[
+  "pkg/logsafe/__init__.py",
+  "pkg/logsafe/__main__.py",
+  "pkg/logsafe/cli.py",
+  "pkg/logsafe/clipboard.py",
+  "pkg/logsafe/config.py",
+  "pkg/logsafe/detectors/__init__.py",
+  "pkg/logsafe/detectors/assignment.py",
+  "pkg/logsafe/detectors/structured.py",
+  "pkg/logsafe/detectors/tokens.py",
+  "pkg/logsafe/engine.py",
+  "pkg/logsafe/entropy.py",
+  "pkg/logsafe/ignore.py",
+  "pkg/logsafe/model.py"
+]

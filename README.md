@@ -45,6 +45,10 @@ The command remains `logsafe`, and the library is still imported as `logsafe`. T
 2. In this GitHub repository, create an environment named `pypi`.
 3. Publish a GitHub Release. The workflow uploads the built distribution. Do not put a token in the repository.
 
+### Browser
+
+`web/` is a static page. Redaction runs in the browser with the same Python library. The text you paste is not uploaded. After GitHub Pages is set to deploy with GitHub Actions, the page is at <https://tangchengxiang666.github.io/logsafe/>.
+
 ## Usage
 
 ```bash
