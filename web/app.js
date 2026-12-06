@@ -473,9 +473,9 @@ function invalidate() {
 }
 
 async function installPackage() {
-  const manifest = await (await fetch("pkg/manifest.json")).json();
+  const manifest = await (await fetch("pkg/manifest.json", { cache: "reload" })).json();
   for (const path of manifest) {
-    const source = await (await fetch(path)).text();
+    const source = await (await fetch(path, { cache: "reload" })).text();
     const full = `/${path}`;
     const directory = full.slice(0, full.lastIndexOf("/"));
     pyodide.FS.mkdirTree(directory);
