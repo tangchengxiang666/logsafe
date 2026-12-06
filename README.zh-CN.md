@@ -47,7 +47,7 @@ pip install logsafe-redact
 
 ### 网页
 
-`web/` 是一个静态页面。打码在浏览器里完成，用的是同一套 Python 库。贴进去的文本不会上传。汇总里每种内置类型会显示中文名、次数和行号。原文和打码结果按行对照，被打码的行会标红，并可以逐处跳过去。仓库的 Pages 设为用 GitHub Actions 部署之后，页面在 <https://tangchengxiang666.github.io/logsafe/>。
+`web/` 是一个静态页面。打码在浏览器里完成，用的是同一套 Python 库。贴进去的文本不会上传。汇总里每种内置类型会显示中文名、次数和行号。原文和打码结果按 git diff 对照：左边红底是删掉的，右边绿底是换上的，上下箭头在变动之间跳。仓库的 Pages 设为用 GitHub Actions 部署之后，页面在 <https://tangchengxiang666.github.io/logsafe/>。
 
 ## 用法
 

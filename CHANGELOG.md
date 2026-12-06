@@ -5,6 +5,7 @@
 - Add a static browser page under `web/`. Redaction runs locally in the browser.
 - The browser findings list shows a Chinese name for each built-in type, beside the type id and count. A custom pattern name is shown as entered.
 - The browser page lines up the original text with the redacted text, highlights redacted lines in red, and jumps between those lines. The summary lists each type's line numbers and still omits the secret text.
+- The comparison is a split diff: removed text is red on the left, replacement markers are green on the right, and the up/down control jumps between change hunks.
 
 ## 0.4.0 - 2026-12-06
 
