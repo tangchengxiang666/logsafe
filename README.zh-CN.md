@@ -29,13 +29,19 @@ pip install -e .
 pip install -e ".[dev]"
 ```
 
-在发出第一个 GitHub Release 之前，请从本仓库安装。安装只是把 `logsafe` 命令和库放到当前 Python 环境里，没有后台服务。
+第一个 GitHub Release 出现在 PyPI 上之后：
+
+```bash
+pip install logsafe-redact
+```
+
+命令仍然是 `logsafe`，库仍然用 `import logsafe`。PyPI 上的项目名是 `logsafe-redact`，因为 `logsafe` 和已经存在的 `log-safe` 被看成同一个名字。安装只是把 `logsafe` 命令和库放到当前 Python 环境里，没有后台服务。
 
 ### 发布到 PyPI
 
 `.github/workflows/release.yml` 在 GitHub Release 发布时，用[可信发布](https://docs.pypi.org/trusted-publishers/)上传。第一次发布之前：
 
-1. 在 PyPI 上创建 `logsafe` 项目，并把 `tangchengxiang666/logsafe`、workflow 文件 `release.yml`、GitHub 环境名 `pypi` 配成 trusted publisher。
+1. 在 PyPI 上为项目名 `logsafe-redact` 添加 pending publisher：仓库 `tangchengxiang666/logsafe`、workflow 文件 `release.yml`、GitHub 环境名 `pypi`。
 2. 在这个 GitHub 仓库里创建名为 `pypi` 的环境。
 3. 发布一个 GitHub Release。workflow 会上传构建好的包。不要把 token 放进仓库。
 

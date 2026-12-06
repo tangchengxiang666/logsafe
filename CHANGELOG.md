@@ -2,6 +2,7 @@
 
 ## 0.4.0 - 2026-12-06
 
+- The PyPI project name is `logsafe-redact`. The command and the import name stay `logsafe`.
 - `logsafe redact --clipboard` reads the local clipboard and writes the redacted text back. It does not open a network connection.
 - Redact Volcengine AccessKey IDs (`AKLT`, 20 to 32 characters). The secret is not matched by this rule.
 - Redact the `sig` value on an Azure Storage shared access signature. The rest of the URL stays.
