@@ -1,0 +1,154 @@
+"""Detectors for PEM blocks, JWTs, connection URIs, and bearer tokens.
+
+JWTs follow RFC 7519: three base64url segments. A match is kept only when the
+header decodes to a JSON object that contains ``alg`` and the payload decodes
+to a JSON object. Signature validity is not checked.
+
+PEM blocks follow the textual encoding in RFC 7468 for private keys, including
+the common ``RSA``, ``EC``, ``DSA``, ``OPENSSH``, and ``ENCRYPTED`` labels.
+Public keys are not secrets and are left alone.
+
+URI passwords use the ``scheme://user:password@host`` form used by libpq,
+MySQL, MongoDB, Redis, and other URL-shaped connection strings. Only the
+password is replaced. The username and host stay so the redacted log is still
+readable.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import re
+
+from logsafe.ignore import is_placeholder
+from logsafe.model import (
+    PRIORITY_BEARER,
+    PRIORITY_JWT,
+    PRIORITY_PEM,
+    PRIORITY_URI,
+    Span,
+)
+
+_PEM = re.compile(
+    r"-----BEGIN ((?:RSA |DSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY)-----"
+    r"[A-Za-z0-9+/=\r\n ]{4,}?"
+    r"-----END \1-----"
+)
+
+_JWT = re.compile(
+    r"(?<![A-Za-z0-9])"
+    r"(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})"
+    r"(?![A-Za-z0-9])"
+)
+
+_BEARER = re.compile(
+    r"(?i)(?<![A-Za-z0-9])bearer\s+([A-Za-z0-9\-._~+/]{16,}={0,2})"
+)
+
+# Driver suffixes such as postgresql+psycopg2 and mysql+pymysql are included.
+_SPECIFIC_URI = re.compile(
+    r"(?i)(?<![A-Za-z0-9])"
+    r"(?P<scheme>postgres(?:ql)?(?:\+[a-z0-9]+)?|mysql(?:\+[a-z0-9]+)?"
+    r"|mongodb(?:\+srv)?|rediss?)://"
+    r"[^\s/@]*:(?P<password>[^\s@/]+)@"
+)
+
+_GENERIC_URI = re.compile(
+    r"(?i)(?<![A-Za-z0-9])"
+    r"(?P<scheme>[a-z][a-z0-9+.-]*)://"
+    r"[^\s/@]*:(?P<password>[^\s@/]+)@"
+)
+
+_MIN_URI_PASSWORD = 6
+
+
+def _b64json(segment: str) -> dict[str, object] | None:
+    padded = segment + "=" * (-len(segment) % 4)
+    try:
+        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
+    except (ValueError, binascii.Error):
+        return None
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    return parsed
+
+
+def _jwt_ok(token: str) -> bool:
+    parts = token.split(".")
+    if len(parts) != 3:
+        return False
+    header = _b64json(parts[0])
+    payload = _b64json(parts[1])
+    if header is None or payload is None:
+        return False
+    algorithm = header.get("alg")
+    return isinstance(algorithm, str) and bool(algorithm)
+
+
+def _uri_kind(scheme: str) -> str:
+    base = scheme.lower().split("+", 1)[0]
+    if base in {"postgres", "postgresql"}:
+        return "postgres_uri"
+    if base == "mysql":
+        return "mysql_uri"
+    if base == "mongodb":
+        return "mongodb_uri"
+    if base in {"redis", "rediss"}:
+        return "redis_uri"
+    return "uri_password"
+
+
+def _specific_scheme(scheme: str) -> bool:
+    base = scheme.lower().split("+", 1)[0]
+    return base in {"postgres", "postgresql", "mysql", "mongodb", "redis", "rediss"}
+
+
+def _password_ok(password: str) -> bool:
+    if len(password) < _MIN_URI_PASSWORD:
+        return False
+    if is_placeholder(password):
+        return False
+    return True
+
+
+def _uri_spans(pattern: re.Pattern[str], text: str, *, skip_specific: bool) -> list[Span]:
+    found: list[Span] = []
+    for match in pattern.finditer(text):
+        scheme = match.group("scheme")
+        if skip_specific and _specific_scheme(scheme):
+            continue
+        password = match.group("password")
+        if not _password_ok(password):
+            continue
+        found.append(
+            Span(
+                match.start("password"),
+                match.end("password"),
+                _uri_kind(scheme),
+                PRIORITY_URI,
+            )
+        )
+    return found
+
+
+def find_structured_spans(text: str) -> list[Span]:
+    found: list[Span] = []
+    for match in _PEM.finditer(text):
+        found.append(Span(match.start(), match.end(), "pem_private_key", PRIORITY_PEM))
+    for match in _JWT.finditer(text):
+        token = match.group(1)
+        if _jwt_ok(token):
+            found.append(Span(match.start(1), match.end(1), "jwt", PRIORITY_JWT))
+    found.extend(_uri_spans(_SPECIFIC_URI, text, skip_specific=False))
+    found.extend(_uri_spans(_GENERIC_URI, text, skip_specific=True))
+    for match in _BEARER.finditer(text):
+        token = match.group(1)
+        if is_placeholder(token):
+            continue
+        found.append(Span(match.start(1), match.end(1), "bearer_token", PRIORITY_BEARER))
+    return found
