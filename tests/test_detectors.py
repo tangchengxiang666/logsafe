@@ -385,6 +385,22 @@ def test_high_entropy_assignment() -> None:
         assert_redacted(result.redacted, PASSWORD, "high_entropy_assignment")
 
 
+def test_numeric_password_is_redacted() -> None:
+    for text in ("password: 123456", "secret: 1780308145111702593", "密码=123456"):
+        result = redact(text)
+        value = text.split()[-1].split("=", 1)[-1]
+        assert_redacted(result.redacted, value, "high_entropy_assignment")
+    missed = (
+        "password: 12345",
+        "im-official-user-id: 1780308145111702593",
+        "port: 9500",
+    )
+    for text in missed:
+        result = redact(text)
+        if result.total != 0:
+            raise AssertionError("numeric near miss was flagged")
+
+
 def test_short_mixed_assignment_is_redacted() -> None:
     for text in ("secret: openIM123", "password=Admin123", "token=abcd1234"):
         result = redact(text)
