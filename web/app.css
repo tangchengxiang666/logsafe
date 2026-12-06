@@ -120,12 +120,16 @@ a {
 .panes {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--pane);
   box-shadow: 0 16px 40px rgba(48, 36, 18, 0.06);
+}
+
+.pane {
+  min-width: 0;
 }
 
 .pane + .pane {
@@ -195,6 +199,8 @@ label,
 .scroller {
   display: flex;
   align-items: flex-start;
+  width: 100%;
+  min-width: 0;
   height: auto;
   max-height: min(540px, 62vh);
   min-height: 180px;
