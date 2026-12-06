@@ -27,4 +27,8 @@ AIzaTooShortToBeReal
 sk_live_short
 xoxb-not-a-token
 glpat-short
+LTAIshort
+npm_short
+sk-proj-short
+sk-tooshort
 bare AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd

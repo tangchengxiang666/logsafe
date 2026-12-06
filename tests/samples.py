@@ -26,6 +26,11 @@ STRIPE_RESTRICTED = "rk_test_" + "e" * 24
 STRIPE_WEBHOOK = "whsec_" + "f" * 32
 STRIPE_PUBLISHABLE = "pk_live_" + "d" * 24
 GOOGLE = "AIza" + "A" * 35
+ALIYUN_ACCESS_KEY_ID = "LTAI" + "A" * 16
+NPM_TOKEN = "npm_" + "N" * 36
+MODEL_PROJECT = "sk-proj-" + "P" * 24
+MODEL_ANTHROPIC = "sk-ant-" + "M" * 24
+MODEL_PLAIN = "sk-" + "K" * 32
 PASSWORD = "N0t-A-Real-S3cret!xQ"
 LOW_ENTROPY = "a1b2c3d4a1b2c3d4"
 BEARER = "ZmFrZS1iZWFyZXItdG9rZW4tMTIz"
@@ -79,6 +84,11 @@ ALL_SAMPLES = (
     STRIPE_RESTRICTED,
     STRIPE_WEBHOOK,
     GOOGLE,
+    ALIYUN_ACCESS_KEY_ID,
+    NPM_TOKEN,
+    MODEL_PROJECT,
+    MODEL_ANTHROPIC,
+    MODEL_PLAIN,
     PASSWORD,
     BEARER,
     JWT,

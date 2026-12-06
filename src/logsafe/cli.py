@@ -33,6 +33,7 @@ class InputError(Exception):
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     parser = _parser()
     args = parser.parse_args(argv)
     if args.command is None:
@@ -199,6 +200,19 @@ def _write_summary(
     stream.write("\n".join(lines) + "\n")
 
 
+def _configure_stdio() -> None:
+    """Write UTF-8 and LF so a GBK console can still receive Chinese text."""
+
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace", newline="\n")
+        except (OSError, ValueError):
+            continue
+
+
 def _read_input(path: str | None) -> str:
     if path is None or path == "-":
         if sys.stdin.isatty():
@@ -217,9 +231,53 @@ def _read_input(path: str | None) -> str:
         label = path
     if len(data) > MAX_BYTES:
         raise InputError(f"{label} exceeds the {MAX_BYTES // (1024 * 1024)} MiB limit")
-    if b"\x00" in data:
+    return _decode_input(data, label)
+
+
+def _decode_input(data: bytes, label: str) -> str:
+    """Decode UTF-8 (optional BOM) or UTF-16. Any other NUL is binary."""
+
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError:
+            raise InputError(
+                f"{label} looks like binary input (NUL byte); refusing to scan it"
+            ) from None
+    if b"\x00" not in data:
+        return data.decode("utf-8-sig", errors="replace")
+    text = _decode_utf16(data)
+    if text is None:
         raise InputError(f"{label} looks like binary input (NUL byte); refusing to scan it")
-    return data.decode("utf-8-sig", errors="replace")
+    return text
+
+
+def _decode_utf16(data: bytes) -> str | None:
+    """UTF-16 without a BOM, when NUL bytes pick an endianness.
+
+    PowerShell 5.1 feeds native programs UTF-16 LE. ASCII then shows up as a
+    character byte plus a NUL. A lone NUL in a binary blob does not form that
+    pattern and stays rejected.
+    """
+
+    if len(data) < 8 or len(data) % 2:
+        return None
+    nul_le = sum(1 for index in range(1, len(data), 2) if data[index] == 0)
+    nul_be = sum(1 for index in range(0, len(data), 2) if data[index] == 0)
+    if nul_le >= 4 and nul_le >= nul_be * 4:
+        encoding = "utf-16-le"
+    elif nul_be >= 4 and nul_be >= nul_le * 4:
+        encoding = "utf-16-be"
+    else:
+        return None
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        return None
+    controls = sum(1 for char in text if ord(char) < 32 and char not in "\t\n\r")
+    if text and controls * 20 > len(text):
+        return None
+    return text
 
 
 def _read_allowlist_file(path: Path) -> list[str]:

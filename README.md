@@ -6,7 +6,7 @@ logsafe redacts secrets from logs, config snippets, and command output before yo
 
 It runs entirely on your machine. It does not open a network connection, send telemetry, or require an account.
 
-This is v0.1. It is a small, local filter, not a hosted scanner and not a wrapper around another product.
+This is v0.2. It is a small, local filter, not a hosted scanner and not a wrapper around another product.
 
 ## What it is not
 
@@ -29,9 +29,7 @@ To run the tests and the linter as well:
 pip install -e ".[dev]"
 ```
 
-logsafe is not published on PyPI in this release. Install it from the source tree.
-
-There is no background service. `pip install` only puts the `logsafe` command and the library on your Python path.
+Install from this repository until a GitHub Release publishes the package to PyPI. Publishing uses trusted publishing (`.github/workflows/release.yml`). There is no background service. `pip install` only puts the `logsafe` command and the library on your Python path.
 
 ## Usage
 
@@ -40,6 +38,12 @@ logsafe redact path/to/app.log
 cat app.log | logsafe redact
 logsafe redact --json path/to/app.log
 logsafe redact --list path/to/app.log
+```
+
+On Windows PowerShell 5.1, pass the file path. A pipe from `Get-Content` is often UTF-16, which logsafe accepts, but the path is the reliable form. stdout and stderr are UTF-8. If Chinese text looks wrong in the console, run `chcp 65001` or use PowerShell 7.
+
+```powershell
+logsafe redact .\app.log
 ```
 
 `logsafe redact` writes the redacted text to stdout and a short summary to stderr. `logsafe --help` and `logsafe redact --help` list every flag and the exit codes.
@@ -125,6 +129,9 @@ Prefix shapes follow vendor documentation. The regular expressions are written f
 | `stripe_secret_key` | `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_` plus at least 24 alphanumeric characters. |
 | `stripe_webhook_secret` | `whsec_` plus at least 24 alphanumeric characters. |
 | `google_api_key` | `AIza` plus 35 characters from the API-key alphabet (39 total). |
+| `aliyun_access_key_id` | `LTAI` plus 16 to 20 letters or digits (20 to 24 characters total). The AccessKey secret is not matched by this rule. |
+| `npm_token` | `npm_` plus 36 alphanumeric characters. The checksum is not verified. |
+| `model_api_key` | `sk-proj-` or `sk-ant-` plus at least 24 token characters, or `sk-` plus at least 32 alphanumeric characters. |
 | `jwt` | Three base64url segments whose header is JSON containing `alg` and whose payload is a JSON object. The signature is not checked. |
 | `pem_private_key` | `BEGIN ... PRIVATE KEY` through the matching `END` line, including RSA, EC, DSA, OPENSSH, and ENCRYPTED labels. |
 | `postgres_uri`, `mysql_uri`, `mongodb_uri`, `redis_uri` | `scheme://user:password@host`, including `postgresql+driver`, `mysql+driver`, `mongodb+srv`, `redis`, and `rediss`. Only the password is replaced. |
@@ -168,7 +175,7 @@ These are deliberate, so a normal log does not turn into a wall of false alarms.
 - Placeholder values are skipped: `password`, `changeme`, `${VAR}`, `<token>`, masks of `x` or `*`, and the same kind of obvious filler.
 - URI passwords shorter than 6 characters, or whose value is one of those placeholders, are left alone. An `@` inside a password cuts the match short unless it is percent-encoded. The username and host are kept on purpose. A URL assigned to a key such as `token` is not removed as a whole; a credential-like query parameter (`api_key`, `token`, and the same list) is still checked.
 - Public PEM keys and PGP blocks are not detected. Private keys that are not in PEM armor are not detected.
-- Secrets split across lines, wrapped in ANSI color codes, or stored in UTF-16 are missed. UTF-16 files contain NUL bytes and are rejected as binary.
+- Secrets split across lines or wrapped in ANSI color codes are missed. UTF-16 with a BOM is read as text. UTF-16 without a BOM is read as text when NUL bytes show the endianness, which is how PowerShell 5.1 pipes ASCII and how a file that contains an ASCII secret looks. A NUL that is not part of UTF-16 is still rejected as binary.
 - JWTs are recognized by structure, not by signature. `alg` is not checked against a trust list. A JWT broken across two lines is missed.
 - Custom formats are missed unless they hit the assignment rule or you pass `--pattern`.
 - `--allowlist` is a literal substring. A short, common fragment would hide unrelated secrets, so entries shorter than 8 characters are rejected. Prefer a long, distinctive literal.

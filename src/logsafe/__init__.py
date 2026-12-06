@@ -14,6 +14,6 @@ from logsafe.model import Finding, RedactionResult
 try:
     __version__ = version("logsafe")
 except PackageNotFoundError:
-    __version__ = "0.1.0"
+    __version__ = "0.2.0"
 
 __all__ = ["Finding", "RedactionResult", "redact", "__version__"]

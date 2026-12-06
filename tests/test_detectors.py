@@ -5,6 +5,7 @@ from __future__ import annotations
 from logsafe import redact
 from tests.helpers import assert_len, assert_redacted
 from tests.samples import (
+    ALIYUN_ACCESS_KEY_ID,
     AWS_ACCESS_KEY_ID,
     AWS_DOC_ACCESS_KEY,
     AWS_DOC_SECRET,
@@ -23,6 +24,10 @@ from tests.samples import (
     JWT,
     JWT_NEAR,
     LOW_ENTROPY,
+    MODEL_ANTHROPIC,
+    MODEL_PLAIN,
+    MODEL_PROJECT,
+    NPM_TOKEN,
     PASSWORD,
     PEM,
     PUBLIC_PEM,
@@ -52,6 +57,10 @@ def test_sample_shapes() -> None:
     assert_len(GITHUB_FINE, len("github_pat_") + 22 + 1 + 59)
     assert_len(GOOGLE, 39)
     assert_len(STRIPE, len("sk_live_") + 24)
+    assert_len(ALIYUN_ACCESS_KEY_ID, 20)
+    assert_len(NPM_TOKEN, 40)
+    assert_len(MODEL_PROJECT, len("sk-proj-") + 24)
+    assert_len(MODEL_PLAIN, len("sk-") + 32)
 
 
 def test_aws_access_key_ids() -> None:
@@ -145,6 +154,38 @@ def test_stripe_secret_keys_skip_publishable_keys() -> None:
     short = redact("stripe sk_live_short")
     if short.total != 0:
         raise AssertionError("short stripe key was flagged")
+
+
+def test_aliyun_npm_and_model_keys() -> None:
+    cases = (
+        (ALIYUN_ACCESS_KEY_ID, "aliyun_access_key_id"),
+        (NPM_TOKEN, "npm_token"),
+        (MODEL_PROJECT, "model_api_key"),
+        (MODEL_ANTHROPIC, "model_api_key"),
+        (MODEL_PLAIN, "model_api_key"),
+    )
+    for secret, kind in cases:
+        result = redact(f"token {secret} end")
+        assert_redacted(result.redacted, secret, kind)
+        assert _kinds(f"token {secret} end") == {kind: 1}
+    glued = redact(f"令牌{ALIYUN_ACCESS_KEY_ID}已停用")
+    assert_redacted(glued.redacted, ALIYUN_ACCESS_KEY_ID, "aliyun_access_key_id")
+    labeled = redact(f"api_key={MODEL_PROJECT}")
+    assert_redacted(labeled.redacted, MODEL_PROJECT, "model_api_key")
+    if _kinds(f"api_key={MODEL_PROJECT}") != {"model_api_key": 1}:
+        raise AssertionError("model key was reported as a generic assignment")
+    for value in (
+        "LTAI" + "A" * 15,
+        "LTAI" + "A" * 21,
+        "npm_" + "N" * 35,
+        "npm_" + "N" * 37,
+        "sk-proj-" + "P" * 23,
+        "sk-" + "K" * 31,
+        "sk-tooshort",
+    ):
+        missed = redact(f"see {value} here")
+        if missed.total != 0:
+            raise AssertionError("vendor-prefix near miss was flagged")
 
 
 def test_google_api_key() -> None:

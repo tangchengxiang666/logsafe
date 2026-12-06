@@ -30,6 +30,18 @@ Sources:
   signing secrets use ``whsec_``.
 - Google API keys: the ``AIza`` prefix and 39-character form documented for
   Google API keys.
+- Alibaba Cloud AccessKey IDs start with ``LTAI``. Security Center, "Best
+  practices for preventing AccessKey and credential leaks". Issued IDs are
+  20 to 24 characters (``LTAI`` plus 16 to 20). The AccessKey secret is not
+  matched here; a labeled high-entropy assignment can still catch it.
+- npm access tokens: ``npm_`` plus 36 alphanumeric characters. npm registry
+  API (the delete-token parameter) and "Announcing npm's new access token
+  format" (GitHub Blog, 2021-09-23). The CRC32 checksum is not verified.
+- Model API keys: Anthropic documents Developer API keys as ``sk-ant-...``
+  ("Get your Claude API key"). OpenAI's cookbook and CLI docs show project
+  keys as ``sk-proj-...`` and other secret keys as ``sk-...``. A bare ``sk-``
+  matches only when at least 32 alphanumeric characters follow, so a short
+  word such as ``sk-projection`` is left alone.
 """
 
 from __future__ import annotations
@@ -75,6 +87,11 @@ _SLACK_WEBHOOK = re.compile(
 _STRIPE = re.compile(_bounded(r"(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}"))
 _STRIPE_WEBHOOK = re.compile(_bounded(r"whsec_[0-9A-Za-z]{24,}"))
 _GOOGLE = re.compile(_bounded(r"AIza[0-9A-Za-z_-]{35}"))
+_ALIYUN = re.compile(_bounded(r"LTAI[A-Za-z0-9]{16,20}"))
+_NPM = re.compile(_bounded(r"npm_[A-Za-z0-9]{36}"))
+_MODEL = re.compile(
+    _bounded(r"sk-(?:proj-|ant-)[A-Za-z0-9_-]{24,}|sk-[A-Za-z0-9]{32,}")
+)
 
 
 def _spans(pattern: re.Pattern[str], text: str, kind: str, group: int = 0) -> list[Span]:
@@ -101,4 +118,7 @@ def find_token_spans(text: str) -> list[Span]:
     found.extend(_spans(_STRIPE, text, "stripe_secret_key"))
     found.extend(_spans(_STRIPE_WEBHOOK, text, "stripe_webhook_secret"))
     found.extend(_spans(_GOOGLE, text, "google_api_key"))
+    found.extend(_spans(_ALIYUN, text, "aliyun_access_key_id"))
+    found.extend(_spans(_NPM, text, "npm_token"))
+    found.extend(_spans(_MODEL, text, "model_api_key"))
     return found

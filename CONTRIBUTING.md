@@ -12,7 +12,9 @@ ruff check src tests
 pytest
 ```
 
-GitHub Actions runs the same lint and test commands on push and on pull requests, on Python 3.11 and 3.12.
+GitHub Actions runs the same lint and test commands on push and on pull requests, on Python 3.9, 3.10, 3.11, and 3.12, and on Ubuntu and Windows.
+
+Publishing to PyPI is a GitHub Release. The workflow `.github/workflows/release.yml` uses trusted publishing and the GitHub environment named `pypi`. The PyPI project needs a trusted publisher for this repository, that environment, and the workflow file name before the first release.
 
 ## What a change should keep true
 

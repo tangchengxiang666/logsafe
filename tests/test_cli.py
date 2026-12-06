@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from logsafe import __version__
 from tests.helpers import assert_absent
 from tests.samples import GITHUB, PASSWORD, PEM
 
@@ -40,8 +41,8 @@ def test_help_and_version() -> None:
         if flag not in redact_text:
             raise AssertionError(f"redact help is missing {flag}")
     version = _run(["--version"])
-    if version.returncode != 0 or b"0.1.0" not in version.stdout:
-        raise AssertionError("version output was not 0.1.0")
+    if version.returncode != 0 or __version__.encode() not in version.stdout:
+        raise AssertionError("version output did not match the package version")
 
 
 def test_file_redaction_and_stderr_summary(tmp_path: Path) -> None:
@@ -129,6 +130,22 @@ def test_empty_input() -> None:
     result = _run(["redact"], b"")
     if result.returncode != 0 or result.stdout != b"":
         raise AssertionError("empty input was not a clean success")
+
+
+def test_utf16_input_is_redacted(tmp_path: Path) -> None:
+    text = f"日志 {GITHUB}\n"
+    for encoding in ("utf-16", "utf-16-le", "utf-16-be"):
+        path = tmp_path / f"{encoding}.log"
+        path.write_bytes(text.encode(encoding))
+        result = _run(["redact", "--quiet", str(path)])
+        if result.returncode != 1:
+            raise AssertionError(f"{encoding} input was not redacted")
+        stdout = result.stdout.decode("utf-8")
+        if "日志" not in stdout:
+            raise AssertionError(f"{encoding} output dropped the surrounding text")
+        assert_absent(stdout, GITHUB)
+        if GITHUB.encode() in result.stderr:
+            raise AssertionError(f"{encoding} summary echoed the secret")
 
 
 def test_binary_input_is_refused_without_echoing_it() -> None:
