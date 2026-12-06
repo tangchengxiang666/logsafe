@@ -170,7 +170,7 @@ result.total
 | `postgres_uri`、`mysql_uri`、`mongodb_uri`、`redis_uri` | `scheme://user:password@host`。包括 `postgresql+driver`、`mysql+driver`、`mongodb+srv`、`redis` 和 `rediss`。只替换密码。 |
 | `uri_password` | 其他带用户名和密码的 `scheme://user:password@host`。 |
 | `bearer_token` | `Bearer ` 后面的令牌。如果它本身是 JWT，则记成 `jwt`。 |
-| `high_entropy_assignment` | 赋给 `password`、`passwd`、`pwd`、`secret`、`token`、`api_key`、`access_key`、`client_secret`、`private_key` 及相近写法的值。`db_password` 这类前缀也算。中文标签 `密码`、`口令`、`密钥`、`秘钥`、`令牌` 也算。至少 8 位、至少两类字符。12 位及以上用熵阈值（默认每字符 3.5 比特）。8 到 11 位用 `min(阈值, 2.5)`，所以 `secret: openIM123` 会命中。 |
+| `high_entropy_assignment` | 赋给 `password`、`passwd`、`pwd`、`secret`、`token`、`api_key`、`access_key`、`client_secret`、`private_key` 及相近写法的值。`db_password` 这类前缀也算。中文标签 `密码`、`口令`、`密钥`、`秘钥`、`令牌` 也算。混合值至少 8 位、至少两类字符。12 位及以上用熵阈值（默认每字符 3.5 比特）。8 到 11 位用 `min(阈值, 2.5)`，所以 `secret: openIM123` 会命中。写在这些字段上的纯数字从 6 位起也打码，例如 `password: 123456`。 |
 
 两处探测器盖住同一段字符时，保留更具体的那个。赋给 `api_key` 的 GitHub token 记为 `github_token`，不记成普通赋值。`Bearer` 后面的 JWT 记为 `jwt`。`accessKeySecret` 和 `secretAccessKey` 也算凭据字段名，包括驼峰写法。
 
@@ -203,7 +203,7 @@ logsafe redact --exit-zero build.log
 - 单独出现的 40 位字符串不会当成 AWS secret access key。哈希也是这个形状。必须带上字段名。
 - 不校验 GitHub token 的校验和。前缀和长度对得上就会打码，包括编出来的字符串。对“粘贴前过滤”来说，这个偏向是对的，普通日志里也很少撞上。
 - 没有公开前缀的 GitLab token，以及旧式 40 位十六进制 GitHub token，不会被前缀规则命中。如果它写在 `api_key=` 这类字段后面，高熵赋值规则仍可能打中。
-- 短于 8 位的值、全小写口令（例如一长串单词拼起来的 passphrase），以及字面量 `password`，都不会命中。8 到 11 位要混用至少两类字符，并且熵不低于每字符 2.5 比特。12 位及以上默认不低于 3.5 比特。单独把长度卡在 12 会漏掉 `secret: openIM123` 这种短密钥，因为 9 个互不相同的字符最多只有大约 3.17 比特。
+- 短于 8 位的混合值、全小写口令（例如一长串单词拼起来的 passphrase），以及字面量 `password`，都不会命中。8 到 11 位要混用至少两类字符，并且熵不低于每字符 2.5 比特。12 位及以上默认不低于 3.5 比特。纯数字不看熵：写在密钥字段上、至少 6 位就会打码，例如 `password: 123456`。短于 6 位的数字，以及没有写在密钥字段上的数字（用户 ID、端口），仍然留下。
 - `tokenizer=...` 和 `mytoken=...` 不会当成 token 赋值。键名必须是完整单词，或者 `_`、`-` 后面的后缀（`db_password`、`my_token`）。
 - 占位符会跳过：`password`、`changeme`、`${VAR}`、`<token>`、由 `x` 或 `*` 组成的掩码，以及同类的明显填充值。
 - URI 里短于 6 位的密码，或密码本身是上述占位符的，会留着。密码里如果有未编码的 `@`，匹配会在那里截断。用户名和主机是有意保留的，方便你还认得这条日志。赋给 `token` 这类键的整段 URL 不会被整段删掉；查询参数本身如果叫 `api_key`、`token` 等，仍会按赋值规则检查。

@@ -8,12 +8,16 @@ only when all of the following hold:
   ``accessKeySecret`` and ``secretAccessKey``, and the Chinese labels 密码,
   口令, 密钥, 秘钥, and 令牌). The key must be a whole word or a suffix after
   ``_`` or ``-`` (``db_password`` counts, ``tokenizer`` and ``mytoken`` do not).
-- It is at least 8 characters. Shorter values are labels such as ``short``
-  and ``abc``.
+- It is at least 8 characters, unless it is all digits. An all-digit value
+  on a credential key is a numeric password once it reaches 6 characters
+  (``password: 123456``). Fewer than 6 digits stay, so a year or a short PIN
+  such as ``2024`` is not flagged. Other values shorter than 8 characters
+  are labels such as ``short`` and ``abc``.
 - It is not a placeholder (``password``, ``${VAR}``, ``<token>``, ``xxxx``).
 - It is not a filesystem path or a URL. Embedded URI passwords are handled
   separately, and a credential-like query parameter is still checked on its own.
-- It uses at least two character classes (lower, upper, digit, symbol).
+- Except for those all-digit passwords, it uses at least two character classes
+  (lower, upper, digit, symbol). A long lowercase word is still not a secret.
 - A value of 12 characters or more has Shannon entropy at least the configured
   threshold (default 3.5). A value of 8 to 11 characters is judged at
   ``min(threshold, 2.5)``. Twelve unique characters are the shortest string
@@ -34,7 +38,9 @@ from logsafe.ignore import is_placeholder
 from logsafe.model import PRIORITY_ASSIGN, Span
 
 DEFAULT_MIN_ENTROPY = 3.5
-_MIN_LENGTH = 8
+_DIGIT_LENGTH = 6
+_MIXED_LENGTH = 8
+_MIN_LENGTH = _DIGIT_LENGTH
 _LONG_LENGTH = 12
 # log2(12) is about 3.58, so a 3.5 cutoff is unreachable below 12 unique
 # characters. 2.5 is high enough to skip flat strings and low enough for a
@@ -59,7 +65,7 @@ _JSON = re.compile(
     rf"""(?ix)
     ["'](?:[A-Za-z0-9]+[_-])*({_KEY})["']
     \s*:\s*
-    (?P<q>["'])(?P<value>[^"'\\\r\n]{{8,}})(?P=q)
+    (?P<q>["'])(?P<value>[^"'\\\r\n]{{6,}})(?P=q)
     """
 )
 
@@ -67,7 +73,7 @@ _QUOTED = re.compile(
     rf"""(?ix)
     (?<![A-Za-z0-9]){_PREFIX}(?:{_KEY})(?![A-Za-z0-9])
     \s*[=:]\s*
-    (?P<q>["'])(?P<value>[^"'\\\r\n]{{8,}})(?P=q)
+    (?P<q>["'])(?P<value>[^"'\\\r\n]{{6,}})(?P=q)
     """
 )
 
@@ -75,7 +81,7 @@ _BARE = re.compile(
     rf"""(?ix)
     (?<![A-Za-z0-9]){_PREFIX}(?:{_KEY})(?![A-Za-z0-9])
     \s*[=:]\s*
-    (?P<value>[^\s"'<>,;]{{8,}})
+    (?P<value>[^\s"'<>,;]{{6,}})
     """
 )
 
@@ -104,7 +110,9 @@ def _accept(value: str, min_entropy: float) -> bool:
     # token=https://user:password@host.
     if "://" in value:
         return False
-    if character_classes(value) < 2:
+    if value.isdigit():
+        return len(value) >= _DIGIT_LENGTH
+    if len(value) < _MIXED_LENGTH or character_classes(value) < 2:
         return False
     entropy = shannon_entropy(value)
     if len(value) >= _LONG_LENGTH or min_entropy > DEFAULT_MIN_ENTROPY:
