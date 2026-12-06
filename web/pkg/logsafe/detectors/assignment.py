@@ -8,17 +8,21 @@ only when all of the following hold:
   ``accessKeySecret`` and ``secretAccessKey``, and the Chinese labels 密码,
   口令, 密钥, 秘钥, and 令牌). The key must be a whole word or a suffix after
   ``_`` or ``-`` (``db_password`` counts, ``tokenizer`` and ``mytoken`` do not).
-- It is at least 12 characters.
+- It is at least 8 characters. Shorter values are labels such as ``short``
+  and ``abc``.
 - It is not a placeholder (``password``, ``${VAR}``, ``<token>``, ``xxxx``).
 - It is not a filesystem path or a URL. Embedded URI passwords are handled
   separately, and a credential-like query parameter is still checked on its own.
-- Its Shannon entropy is at least the configured threshold (default 3.5) and
-  it uses at least two character classes (lower, upper, digit, symbol).
+- It uses at least two character classes (lower, upper, digit, symbol).
+- A value of 12 characters or more has Shannon entropy at least the configured
+  threshold (default 3.5). A value of 8 to 11 characters is judged at
+  ``min(threshold, 2.5)``. Twelve unique characters are the shortest string
+  that can reach 3.5 bits per character, so a single cutoff of 3.5 would drop
+  every shorter secret, including ``secret: openIM123``.
 
 Dictionary passphrases made of a single character class, such as
-``correcthorsebatterystaple``, are below the threshold and are not flagged.
-That miss is intentional: flagging every long lowercase word would light up
-ordinary prose.
+``correcthorsebatterystaple``, are not flagged. That miss is intentional:
+flagging every long lowercase word would light up ordinary prose.
 """
 
 from __future__ import annotations
@@ -30,7 +34,12 @@ from logsafe.ignore import is_placeholder
 from logsafe.model import PRIORITY_ASSIGN, Span
 
 DEFAULT_MIN_ENTROPY = 3.5
-_MIN_LENGTH = 12
+_MIN_LENGTH = 8
+_LONG_LENGTH = 12
+# log2(12) is about 3.58, so a 3.5 cutoff is unreachable below 12 unique
+# characters. 2.5 is high enough to skip flat strings and low enough for a
+# mixed 8–11 character secret.
+_SHORT_ENTROPY = 2.5
 
 # Longer and more specific names come first.
 _KEY = (
@@ -50,7 +59,7 @@ _JSON = re.compile(
     rf"""(?ix)
     ["'](?:[A-Za-z0-9]+[_-])*({_KEY})["']
     \s*:\s*
-    (?P<q>["'])(?P<value>[^"'\\\r\n]{{12,}})(?P=q)
+    (?P<q>["'])(?P<value>[^"'\\\r\n]{{8,}})(?P=q)
     """
 )
 
@@ -58,7 +67,7 @@ _QUOTED = re.compile(
     rf"""(?ix)
     (?<![A-Za-z0-9]){_PREFIX}(?:{_KEY})(?![A-Za-z0-9])
     \s*[=:]\s*
-    (?P<q>["'])(?P<value>[^"'\\\r\n]{{12,}})(?P=q)
+    (?P<q>["'])(?P<value>[^"'\\\r\n]{{8,}})(?P=q)
     """
 )
 
@@ -66,7 +75,7 @@ _BARE = re.compile(
     rf"""(?ix)
     (?<![A-Za-z0-9]){_PREFIX}(?:{_KEY})(?![A-Za-z0-9])
     \s*[=:]\s*
-    (?P<value>[^\s"'<>,;]{{12,}})
+    (?P<value>[^\s"'<>,;]{{8,}})
     """
 )
 
@@ -95,12 +104,12 @@ def _accept(value: str, min_entropy: float) -> bool:
     # token=https://user:password@host.
     if "://" in value:
         return False
-    entropy = shannon_entropy(value)
-    if entropy < min_entropy:
-        return False
     if character_classes(value) < 2:
         return False
-    return True
+    entropy = shannon_entropy(value)
+    if len(value) >= _LONG_LENGTH or min_entropy > DEFAULT_MIN_ENTROPY:
+        return entropy >= min_entropy
+    return entropy >= min(_SHORT_ENTROPY, min_entropy)
 
 
 def _collect(pattern: re.Pattern[str], text: str, min_entropy: float) -> list[Span]:
