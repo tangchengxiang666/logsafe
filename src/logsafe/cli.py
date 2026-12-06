@@ -1,0 +1,247 @@
+"""Command-line interface. Summaries never include secret values."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import TextIO
+
+from logsafe import __version__, redact
+from logsafe.detectors.assignment import DEFAULT_MIN_ENTROPY
+from logsafe.model import Finding
+
+# Paste-sized logs. A larger file is more likely a dump than a chat snippet,
+# and reading it whole would risk swapping a secret-laden buffer.
+MAX_BYTES = 32 * 1024 * 1024
+
+_EPILOG = """
+exit codes:
+  0  no secrets found, or --exit-zero was set and the input was redacted
+  1  one or more secrets were found
+  2  the command was used incorrectly, or the input could not be read
+
+The redacted text goes to stdout. A type and count summary goes to stderr
+unless --json, --list, or --quiet is set. Summaries never include the secret
+itself. logsafe does not open a network connection.
+""".strip()
+
+
+class InputError(Exception):
+    """The input could not be read. The message must not include file contents."""
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help(sys.stderr)
+        return 2
+    try:
+        return int(args.handler(args))
+    except BrokenPipeError:
+        try:
+            sys.stdout.close()
+        except BrokenPipeError:
+            pass
+        return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="logsafe",
+        description=(
+            "Redact secrets from logs, config snippets, and command output "
+            "before you paste them into a chat, issue, or ticket. "
+            "The summary reports types and counts only."
+        ),
+        epilog=_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--version", action="version", version=f"logsafe {__version__}")
+    sub = parser.add_subparsers(dest="command")
+
+    redact_parser = sub.add_parser(
+        "redact",
+        help="Redact secrets from a file or stdin",
+        description=(
+            "Read a file, or stdin when no file is given, and write redacted text. "
+            "Use --json for a machine-readable result or --list for the summary alone."
+        ),
+        epilog=_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    redact_parser.add_argument(
+        "path",
+        nargs="?",
+        help="File to read. Omit it, or pass -, to read stdin.",
+    )
+    redact_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Write JSON to stdout: redacted text plus a type/count summary, and no secret values.",
+    )
+    redact_parser.add_argument(
+        "--list",
+        action="store_true",
+        help="Print only the type and count summary. With --json, omit the redacted text.",
+    )
+    redact_parser.add_argument(
+        "--exit-zero",
+        action="store_true",
+        help="Exit 0 even when secrets were found. Use this when you only want the redacted text.",
+    )
+    redact_parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Do not print the stderr summary.",
+    )
+    redact_parser.add_argument(
+        "--min-entropy",
+        type=float,
+        default=DEFAULT_MIN_ENTROPY,
+        metavar="BITS",
+        help=(
+            "Shannon threshold for labeled high-entropy values "
+            f"(default {DEFAULT_MIN_ENTROPY:g}, range 0 to 8). Prefix detectors ignore this."
+        ),
+    )
+    redact_parser.add_argument(
+        "--allowlist",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help=(
+            "Do not redact a match that contains this literal. "
+            "At least 8 characters. Repeatable. The literal is not printed."
+        ),
+    )
+    redact_parser.add_argument(
+        "--allowlist-file",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help=(
+            "Read allowlist literals from PATH, one per line. "
+            "Blank lines and # comments are ignored."
+        ),
+    )
+    redact_parser.add_argument(
+        "--pattern",
+        action="append",
+        default=[],
+        metavar="NAME=REGEX",
+        help=(
+            "Extra detector. NAME is a lowercase identifier used in the redaction marker. "
+            "REGEX is a Python regular expression; the whole match is redacted. Repeatable."
+        ),
+    )
+    redact_parser.set_defaults(handler=_cmd_redact)
+    return parser
+
+
+def _cmd_redact(args: argparse.Namespace) -> int:
+    try:
+        text = _read_input(args.path)
+        allowlist = list(args.allowlist)
+        for raw_path in args.allowlist_file:
+            allowlist.extend(_read_allowlist_file(Path(raw_path)))
+        patterns = [_parse_pattern(item) for item in args.pattern]
+        result = redact(
+            text,
+            min_entropy=args.min_entropy,
+            allowlist=allowlist,
+            extra_patterns=patterns,
+        )
+    except (InputError, ValueError, OSError) as exc:
+        _error(str(exc))
+        return 2
+
+    if args.json:
+        payload: dict[str, object] = {}
+        if not args.list:
+            payload["redacted"] = result.redacted
+        payload["findings"] = [{"type": item.type, "count": item.count} for item in result.findings]
+        payload["total"] = result.total
+        sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    elif args.list:
+        _write_summary(sys.stdout, result.findings, result.total, header=None)
+    else:
+        sys.stdout.write(result.redacted)
+        if not args.quiet:
+            header = (
+                f"logsafe: {result.total} secret{'s' if result.total != 1 else ''} redacted"
+                if result.total
+                else "logsafe: no secrets found"
+            )
+            _write_summary(sys.stderr, result.findings, result.total, header=header)
+
+    if result.total and not args.exit_zero:
+        return 1
+    return 0
+
+
+def _write_summary(
+    stream: TextIO,
+    findings: tuple[Finding, ...],
+    total: int,
+    header: str | None,
+) -> None:
+    lines: list[str] = []
+    if header:
+        lines.append(header)
+    indent = "  " if header else ""
+    for item in findings:
+        lines.append(f"{indent}{item.type}: {item.count}")
+    if header is None or total:
+        lines.append(f"{indent}total: {total}")
+    stream.write("\n".join(lines) + "\n")
+
+
+def _read_input(path: str | None) -> str:
+    if path is None or path == "-":
+        if sys.stdin.isatty():
+            raise InputError("pass a file or pipe text on stdin")
+        data = sys.stdin.buffer.read(MAX_BYTES + 1)
+        label = "stdin"
+    else:
+        file_path = Path(path)
+        if file_path.is_dir():
+            raise InputError(f"{path} is a directory")
+        try:
+            with file_path.open("rb") as handle:
+                data = handle.read(MAX_BYTES + 1)
+        except OSError as exc:
+            raise InputError(f"cannot read {path}: {exc.strerror}") from None
+        label = path
+    if len(data) > MAX_BYTES:
+        raise InputError(f"{label} exceeds the {MAX_BYTES // (1024 * 1024)} MiB limit")
+    if b"\x00" in data:
+        raise InputError(f"{label} looks like binary input (NUL byte); refusing to scan it")
+    return data.decode("utf-8-sig", errors="replace")
+
+
+def _read_allowlist_file(path: Path) -> list[str]:
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise InputError(f"cannot read allowlist {path}: {exc.strerror}") from None
+    items: list[str] = []
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        items.append(stripped)
+    return items
+
+
+def _parse_pattern(item: str) -> tuple[str, str]:
+    name, separator, pattern = item.partition("=")
+    if not separator or not name or not pattern:
+        raise ValueError("pattern must be NAME=REGEX")
+    return name, pattern
+
+
+def _error(message: str) -> None:
+    sys.stderr.write(f"logsafe: {message}\n")

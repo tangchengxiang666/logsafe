@@ -1,0 +1,30 @@
+docs access key AKIAIOSFODNN7EXAMPLE should stay
+aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+stripe sample sk_test_4eC39HqLyjWDarjtT1zdp7dc
+short github ghp_AAAAAAAAAA
+lowercase akiaiosfodnn7example
+publishable pk_live_dddddddddddddddddddddddd
+postgres://app@db.internal/app
+postgres://app:password@db.internal/app
+mysql://app:pass@db/app
+https://example.com/path?q=1
+redis://localhost:6379/0
+password=password
+password=correcthorse
+password=short
+token=null
+api_key=${API_KEY}
+api_key=<token>
+tokenizer=N0t-A-Real-S3cret!xQ
+mytoken=N0t-A-Real-S3cret!xQ
+public_key=N0t-A-Real-S3cret!xQ
+-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+-----END PUBLIC KEY-----
+Bearer short
+jwt-near eyJhbGciOiJIUzI1NiJ9.bm90LWpzb24.signaturexx
+AIzaTooShortToBeReal
+sk_live_short
+xoxb-not-a-token
+glpat-short
+bare AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd
