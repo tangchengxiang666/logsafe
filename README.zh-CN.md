@@ -45,6 +45,10 @@ pip install logsafe-redact
 2. 在这个 GitHub 仓库里创建名为 `pypi` 的环境。
 3. 发布一个 GitHub Release。workflow 会上传构建好的包。不要把 token 放进仓库。
 
+### 网页
+
+`web/` 是一个静态页面。打码在浏览器里完成，用的是同一套 Python 库。贴进去的文本不会上传。仓库的 Pages 设为用 GitHub Actions 部署之后，页面在 <https://tangchengxiang666.github.io/logsafe/>。
+
 ## 用法
 
 ```bash

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>logsafe · 在浏览器里打码</title>
+    <meta
+      name="description"
+      content="在浏览器里给日志和命令输出打码。文本不会上传到服务器。"
+    />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <p class="mark">本机处理</p>
+        <h1>logsafe</h1>
+        <p class="lead">
+          把日志或命令输出贴进来，浏览器里换成带类型的标记。文本不会离开这台电脑，也不会被提交到服务器。
+        </p>
+      </div>
+      <p class="links">
+        <a href="https://github.com/tangchengxiang666/logsafe">源码</a>
+        <a href="https://pypi.org/project/logsafe-redact/">pip install logsafe-redact</a>
+      </p>
+    </header>
+
+    <main>
+      <p id="status" role="status">正在加载打码引擎。这一步会下载运行库，你的文本还不会被发送。</p>
+      <div class="panes">
+        <section>
+          <div class="pane-head">
+            <label for="source">原文</label>
+            <button type="button" id="clear" disabled>清空</button>
+          </div>
+          <textarea
+            id="source"
+            spellcheck="false"
+            placeholder="把日志贴在这里"
+            disabled
+          ></textarea>
+        </section>
+        <section>
+          <div class="pane-head">
+            <label for="output">打码结果</label>
+            <button type="button" id="copy" disabled>复制结果</button>
+          </div>
+          <textarea id="output" spellcheck="false" readonly></textarea>
+        </section>
+      </div>
+      <div class="actions">
+        <button type="button" id="run" class="primary" disabled>打码</button>
+        <p id="total"></p>
+      </div>
+      <section class="findings" aria-live="polite">
+        <h2>汇总</h2>
+        <ul id="findings">
+          <li class="empty">还没有结果。汇总里只有类型和次数。</li>
+        </ul>
+      </section>
+    </main>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.27.1/full/pyodide.js"></script>
+    <script src="app.js"></script>
+    <noscript>需要启用 JavaScript。打码仍在你的浏览器里完成。</noscript>
+  </body>
+</html>
