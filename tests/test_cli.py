@@ -288,6 +288,30 @@ def test_config_file_supplies_entropy_and_flags(tmp_path: Path) -> None:
         raise AssertionError("command-line entropy did not replace the config")
 
 
+def test_clipboard_is_rewritten_without_echoing_the_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    from logsafe.cli import main
+
+    store = {"text": f"see {GITHUB}\n"}
+
+    def read() -> str:
+        return store["text"]
+
+    def write(text: str) -> None:
+        store["text"] = text
+
+    monkeypatch.setattr("logsafe.cli.read_clipboard", read)
+    monkeypatch.setattr("logsafe.cli.write_clipboard", write)
+    code = main(["redact", "--clipboard", "--quiet"])
+    if code != 1:
+        raise AssertionError("clipboard text with a secret did not exit 1")
+    assert_absent(store["text"], GITHUB)
+    if "[REDACTED:github_token]" not in store["text"]:
+        raise AssertionError("clipboard was not rewritten")
+    conflict = main(["redact", "--clipboard", "app.log"])
+    if conflict != 2:
+        raise AssertionError("clipboard combined with a file was accepted")
+
+
 def test_tty_without_a_file(monkeypatch: pytest.MonkeyPatch) -> None:
     from logsafe.cli import main
 

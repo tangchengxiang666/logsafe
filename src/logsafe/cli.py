@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TextIO
 
 from logsafe import __version__, redact
+from logsafe.clipboard import read_clipboard, write_clipboard
 from logsafe.config import load_config
 from logsafe.detectors.assignment import DEFAULT_MIN_ENTROPY
 from logsafe.model import Finding, RedactionResult
@@ -110,6 +111,14 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     redact_parser.add_argument(
+        "--clipboard",
+        action="store_true",
+        help=(
+            "Read the local clipboard, redact it, and write the redacted text back. "
+            "Does not open a network connection. Do not combine with file paths."
+        ),
+    )
+    redact_parser.add_argument(
         "--config",
         metavar="PATH",
         help=(
@@ -155,7 +164,11 @@ def _cmd_redact(args: argparse.Namespace) -> int:
     try:
         entropy, allowlist, patterns = _settings(args)
         paths = list(args.path)
-        if not paths or paths == ["-"]:
+        if args.clipboard:
+            if paths:
+                raise InputError("pass the clipboard or files, not both")
+            results = [(None, _redact_one(read_clipboard(), entropy, allowlist, patterns))]
+        elif not paths or paths == ["-"]:
             results = [(None, _redact_one(_read_input(None), entropy, allowlist, patterns))]
         else:
             if "-" in paths:
@@ -199,6 +212,12 @@ def _cmd_redact(args: argparse.Namespace) -> int:
                 )
                 _write_summary(sys.stderr, result.findings, result.total, header=header)
 
+    if args.clipboard:
+        try:
+            write_clipboard(results[0][1].redacted)
+        except (ValueError, OSError) as exc:
+            _error(str(exc))
+            return 2
     if total and not args.exit_zero:
         return 1
     return 0

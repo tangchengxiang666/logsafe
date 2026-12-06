@@ -16,6 +16,7 @@ from tests.samples import (
     AWS_SECRET,
     AWS_TEMP_KEY_ID,
     AZURE_ACCOUNT_KEY,
+    AZURE_SAS_SIGNATURE,
     BARE_HIGH,
     BEARER,
     GITHUB,
@@ -45,6 +46,8 @@ from tests.samples import (
     STRIPE_RESTRICTED,
     STRIPE_WEBHOOK,
     TENCENT_SECRET_ID,
+    VOLCENGINE_ACCESS_KEY_ID,
+    VOLCENGINE_ACCESS_KEY_ID_LONG,
 )
 
 
@@ -68,6 +71,9 @@ def test_sample_shapes() -> None:
     assert_len(ALIYUN_ACCESS_KEY_ID_LONG, 25)
     assert_len(TENCENT_SECRET_ID, 36)
     assert_len(AZURE_ACCOUNT_KEY, 88)
+    assert_len(VOLCENGINE_ACCESS_KEY_ID, 20)
+    assert_len(VOLCENGINE_ACCESS_KEY_ID_LONG, 32)
+    assert_len(AZURE_SAS_SIGNATURE, 43)
     assert_len(NPM_TOKEN, 40)
     assert_len(MODEL_PROJECT, len("sk-proj-") + 24)
     assert_len(MODEL_PLAIN, len("sk-") + 32)
@@ -216,6 +222,30 @@ def test_tencent_secret_id_is_thirty_six_characters() -> None:
         missed = redact("see " + "AKID" + ("T" * extra))
         if missed.total != 0:
             raise AssertionError("tencent near miss was flagged")
+
+
+def test_volcengine_access_key_id_length() -> None:
+    for secret in (VOLCENGINE_ACCESS_KEY_ID, VOLCENGINE_ACCESS_KEY_ID_LONG):
+        result = redact(f"id {secret} end")
+        assert_redacted(result.redacted, secret, "volcengine_access_key_id")
+    for extra in (15, 29):
+        missed = redact("see AKLT" + ("V" * extra))
+        if missed.total != 0:
+            raise AssertionError("volcengine near miss was flagged")
+
+
+def test_azure_sas_signature_keeps_the_url() -> None:
+    sig = AZURE_SAS_SIGNATURE
+    text = f"https://acct.blob.core.windows.net/c/b?sp=r&sig={sig}&se=1"
+    result = redact(text)
+    assert_redacted(result.redacted, sig, "azure_sas_signature")
+    if "acct.blob.core.windows.net" not in result.redacted or "sp=r" not in result.redacted:
+        raise AssertionError("sas url around the signature was removed")
+    encoded = redact("https://acct.blob.core.windows.net/c/b?sig=" + sig + "%3D&se=1")
+    assert_redacted(encoded.redacted, sig + "%3D", "azure_sas_signature")
+    short = redact("https://acct.blob.core.windows.net/c/b?sig=" + ("S" * 42))
+    if short.total != 0:
+        raise AssertionError("short sas signature was flagged")
 
 
 def test_azure_account_key_requires_the_label() -> None:
