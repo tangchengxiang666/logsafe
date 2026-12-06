@@ -47,7 +47,7 @@ The command remains `logsafe`, and the library is still imported as `logsafe`. T
 
 ### Browser
 
-`web/` is a static page. Redaction runs in the browser with the same Python library. The text you paste is not uploaded. Each built-in finding type is shown with a Chinese name beside its type id and count. After GitHub Pages is set to deploy with GitHub Actions, the page is at <https://tangchengxiang666.github.io/logsafe/>.
+`web/` is a static page. Redaction runs in the browser with the same Python library. The text you paste is not uploaded. Each built-in finding type is shown with a Chinese name, a count, and line numbers. The original and redacted text stay aligned, redacted lines are highlighted, and the page can jump between them. After GitHub Pages is set to deploy with GitHub Actions, the page is at <https://tangchengxiang666.github.io/logsafe/>.
 
 ## Usage
 
