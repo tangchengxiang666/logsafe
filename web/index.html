@@ -27,37 +27,66 @@
 
     <main>
       <p id="status" role="status">正在加载打码引擎。这一步会下载运行库，你的文本还不会被发送。</p>
+      <div class="toolbar">
+        <button type="button" id="run" class="primary" disabled>打码</button>
+        <div class="jumps" role="group" aria-label="在打码行之间跳转">
+          <button type="button" id="prev" disabled title="上一处打码（Alt + 上方向键）">上一处</button>
+          <p id="jump">还没有对照</p>
+          <button type="button" id="next" disabled title="下一处打码（Alt + 下方向键）">下一处</button>
+        </div>
+        <div class="toolbar-end">
+          <button type="button" id="copy" disabled>复制结果</button>
+          <button type="button" id="clear" disabled>清空</button>
+        </div>
+      </div>
+
       <div class="panes">
-        <section>
+        <section class="pane">
           <div class="pane-head">
             <label for="source">原文</label>
-            <button type="button" id="clear" disabled>清空</button>
+            <span id="source-meta" class="hint">可编辑</span>
+            <button type="button" id="edit" disabled>编辑原文</button>
           </div>
-          <textarea
-            id="source"
-            spellcheck="false"
-            placeholder="把日志贴在这里"
-            disabled
-          ></textarea>
+          <div class="scroller" id="source-scroller">
+            <div class="gutter" id="source-gutter" aria-hidden="true"></div>
+            <div class="sheet">
+              <pre id="source-layer" aria-hidden="true"></pre>
+              <textarea
+                id="source"
+                wrap="off"
+                spellcheck="false"
+                placeholder="把日志贴在这里"
+                disabled
+              ></textarea>
+            </div>
+          </div>
         </section>
-        <section>
+        <section class="pane">
           <div class="pane-head">
-            <label for="output">打码结果</label>
-            <button type="button" id="copy" disabled>复制结果</button>
+            <span id="output-label">打码结果</span>
+            <span id="output-meta" class="hint">红底是被打码的行</span>
           </div>
-          <textarea id="output" spellcheck="false" readonly></textarea>
+          <div class="scroller" id="output-scroller">
+            <div class="gutter" id="output-gutter" aria-hidden="true"></div>
+            <div class="sheet">
+              <p id="output-placeholder" class="placeholder">打码后在这里按行对照。含有打码的行会标红，两边滚动会跟着走。</p>
+              <pre id="output-layer" role="region" aria-labelledby="output-label"></pre>
+            </div>
+          </div>
         </section>
       </div>
-      <div class="actions">
-        <button type="button" id="run" class="primary" disabled>打码</button>
-        <p id="total"></p>
-      </div>
+      <p class="legend">点汇总里的行号，或按上一处、下一处，两边会一起跳到那一行。Alt + 上 / 下方向键同样可用。</p>
+
       <section class="findings" aria-live="polite">
-        <h2>汇总</h2>
+        <div class="findings-head">
+          <h2>汇总</h2>
+          <p id="total"></p>
+        </div>
         <ul id="findings">
-          <li class="empty">还没有结果。汇总里只有类型和次数。</li>
+          <li class="empty">还没有结果。打码后这里列出类型、次数和行号，不会列出密钥原文。</li>
         </ul>
       </section>
+      <textarea id="output" class="sr-only" readonly tabindex="-1" aria-hidden="true"></textarea>
     </main>
     <script src="https://cdn.jsdelivr.net/pyodide/v0.27.1/full/pyodide.js"></script>
     <script src="app.js"></script>

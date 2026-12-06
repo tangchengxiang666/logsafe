@@ -6,12 +6,172 @@ const totalNode = document.querySelector("#total");
 const runButton = document.querySelector("#run");
 const copyButton = document.querySelector("#copy");
 const clearButton = document.querySelector("#clear");
+const prevButton = document.querySelector("#prev");
+const nextButton = document.querySelector("#next");
+const jumpNode = document.querySelector("#jump");
+const sourceScroller = document.querySelector("#source-scroller");
+const outputScroller = document.querySelector("#output-scroller");
+const sourceGutter = document.querySelector("#source-gutter");
+const outputGutter = document.querySelector("#output-gutter");
+const sourceLayer = document.querySelector("#source-layer");
+const outputLayer = document.querySelector("#output-layer");
+const outputPlaceholder = document.querySelector("#output-placeholder");
+const sourceMeta = document.querySelector("#source-meta");
+const outputMeta = document.querySelector("#output-meta");
+const editButton = document.querySelector("#edit");
+const panesNode = document.querySelector(".panes");
+
+const ROW = 22;
 
 let pyodide = null;
+let applying = false;
+let syncing = false;
+let linked = false;
+let hits = [];
+let cursor = -1;
+let scannedText = "";
+let redactedText = "";
+
+const TYPE_LABELS = {
+  aws_access_key_id: "AWS 访问密钥 ID",
+  aws_secret_access_key: "AWS 秘密访问密钥",
+  github_token: "GitHub 令牌",
+  github_fine_grained_pat: "GitHub 细粒度个人访问令牌",
+  gitlab_token: "GitLab 令牌",
+  slack_token: "Slack 令牌",
+  slack_webhook: "Slack Webhook",
+  stripe_secret_key: "Stripe 秘密密钥",
+  stripe_webhook_secret: "Stripe Webhook 密钥",
+  google_api_key: "Google API 密钥",
+  aliyun_access_key_id: "阿里云 AccessKey ID",
+  tencent_secret_id: "腾讯云 SecretId",
+  volcengine_access_key_id: "火山引擎 AccessKey ID",
+  azure_account_key: "Azure 存储账户密钥",
+  azure_sas_signature: "Azure 共享访问签名",
+  basic_auth: "HTTP Basic 密码",
+  npm_token: "npm 访问令牌",
+  model_api_key: "模型 API 密钥",
+  jwt: "JWT",
+  pem_private_key: "PEM 私钥",
+  postgres_uri: "Postgres 连接密码",
+  mysql_uri: "MySQL 连接密码",
+  mongodb_uri: "MongoDB 连接密码",
+  redis_uri: "Redis 连接密码",
+  uri_password: "URI 密码",
+  bearer_token: "Bearer 令牌",
+  high_entropy_assignment: "高熵赋值",
+};
+
+function findingLabel(type) {
+  return TYPE_LABELS[type] || type;
+}
 
 function setStatus(message, isError) {
   statusNode.textContent = message;
   statusNode.classList.toggle("error", Boolean(isError));
+}
+
+function lineStarts(text) {
+  const starts = [0];
+  for (let index = 0; index < text.length; index += 1) {
+    if (text.charCodeAt(index) === 10) starts.push(index + 1);
+  }
+  return starts;
+}
+
+function lineAt(text, offset) {
+  const capped = Math.max(0, Math.min(offset, text.length));
+  let line = 1;
+  for (let index = 0; index < capped; index += 1) {
+    if (text.charCodeAt(index) === 10) line += 1;
+  }
+  return line;
+}
+
+function buildRows(scanned, redacted, ranges) {
+  const rows = [];
+
+  function closeRow() {
+    if (rows.length) rows[rows.length - 1].open = false;
+  }
+
+  function current() {
+    if (!rows.length || !rows[rows.length - 1].open) {
+      rows.push({
+        orig: [],
+        red: [],
+        origPad: false,
+        redPad: false,
+        open: true,
+        hits: [],
+      });
+    }
+    return rows[rows.length - 1];
+  }
+
+  function appendShared(text) {
+    if (!text) return;
+    const parts = text.split("\n");
+    parts.forEach((part, index) => {
+      const row = current();
+      if (part) {
+        row.orig.push({ text: part, hit: null });
+        row.red.push({ text: part, hit: null });
+      }
+      if (index < parts.length - 1) closeRow();
+    });
+  }
+
+  function appendHit(origText, redText, index) {
+    const origParts = origText.split("\n");
+    const redParts = redText.split("\n");
+    const count = Math.max(origParts.length, redParts.length);
+    for (let part = 0; part < count; part += 1) {
+      const row = part === 0 ? current() : (closeRow(), current());
+      if (part < origParts.length) {
+        if (origParts[part]) row.orig.push({ text: origParts[part], hit: index });
+      } else {
+        row.origPad = true;
+      }
+      if (part < redParts.length) {
+        if (redParts[part]) row.red.push({ text: redParts[part], hit: index });
+      } else {
+        row.redPad = true;
+      }
+      row.hits.push(index);
+      if (part < count - 1) closeRow();
+    }
+  }
+
+  let origCursor = 0;
+  for (const hit of ranges) {
+    appendShared(scanned.slice(origCursor, hit.origStart));
+    appendHit(
+      scanned.slice(hit.origStart, hit.origEnd),
+      redacted.slice(hit.redStart, hit.redEnd),
+      hit.index,
+    );
+    origCursor = hit.origEnd;
+  }
+  appendShared(scanned.slice(origCursor));
+  if (!rows.length) current();
+
+  let origLine = 1;
+  let redLine = 1;
+  rows.forEach((row, index) => {
+    row.row = index;
+    if (row.origPad) row.origLine = null;
+    else {
+      row.origLine = origLine;
+      origLine += 1;
+    }
+    if (row.redPad) row.redLine = null;
+    else {
+      row.redLine = redLine;
+      redLine += 1;
+    }
+  });
+  return rows;
 }
 
 function showFindings(findings, total) {
@@ -21,14 +181,261 @@ function showFindings(findings, total) {
     item.className = "empty";
     item.textContent = total === 0 ? "没有命中。" : "没有可显示的类型。";
     findingsNode.append(item);
-  } else {
-    for (const finding of findings) {
-      const item = document.createElement("li");
-      item.textContent = `${finding.type}：${finding.count}`;
-      findingsNode.append(item);
-    }
+    totalNode.textContent = total === 0 ? "" : `共 ${total} 处`;
+    return;
   }
-  totalNode.textContent = `共 ${total} 处`;
+
+  const max = Math.max(...findings.map((item) => item.count), 1);
+  for (const finding of findings) {
+    const item = document.createElement("li");
+    item.className = "finding";
+    item.dataset.type = finding.type;
+    const main = document.createElement("button");
+    main.type = "button";
+    main.className = "finding-main";
+    const owned = hits.filter((hit) => hit.type === finding.type);
+    main.addEventListener("click", () => {
+      if (owned.length) setCursor(owned[0].index, true);
+    });
+
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = findingLabel(finding.type);
+    main.append(name);
+    if (TYPE_LABELS[finding.type]) {
+      const id = document.createElement("span");
+      id.className = "type-id";
+      id.textContent = finding.type;
+      main.append(id);
+    }
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = `${finding.count} 处`;
+    main.append(count);
+    const meter = document.createElement("span");
+    meter.className = "meter";
+    const bar = document.createElement("span");
+    bar.style.width = `${Math.round((finding.count / max) * 100)}%`;
+    meter.append(bar);
+    main.append(meter);
+
+    const lines = document.createElement("div");
+    lines.className = "lines";
+    const seen = new Map();
+    for (const hit of owned) {
+      const base = hit.origLine === hit.origEndLine
+        ? `第 ${hit.origLine} 行`
+        : `第 ${hit.origLine}–${hit.origEndLine} 行`;
+      const used = (seen.get(base) || 0) + 1;
+      seen.set(base, used);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "line-jump";
+      button.dataset.index = String(hit.index);
+      button.textContent = used > 1 || owned.filter((item) => {
+        const label = item.origLine === item.origEndLine
+          ? `第 ${item.origLine} 行`
+          : `第 ${item.origLine}–${item.origEndLine} 行`;
+        return label === base;
+      }).length > 1
+        ? `${base} · ${used}`
+        : base;
+      button.addEventListener("click", () => setCursor(hit.index, true));
+      lines.append(button);
+    }
+    item.append(main, lines);
+    findingsNode.append(item);
+  }
+  const covered = new Set();
+  for (const hit of hits) {
+    for (let line = hit.origLine; line <= hit.origEndLine; line += 1) covered.add(line);
+  }
+  totalNode.textContent = `共 ${total} 处 · ${covered.size} 行`;
+}
+
+function paintSegments(rowNode, segments) {
+  for (const segment of segments) {
+    if (segment.hit === null) {
+      rowNode.append(document.createTextNode(segment.text));
+      continue;
+    }
+    const mark = document.createElement("mark");
+    mark.className = "secret";
+    mark.dataset.index = String(segment.hit);
+    mark.title = findingLabel(hits[segment.hit].type);
+    mark.textContent = segment.text;
+    rowNode.append(mark);
+  }
+}
+
+function paintSide(gutter, layer, rows, side) {
+  gutter.replaceChildren();
+  layer.replaceChildren();
+  const numbers = rows.map((row) => (side === "orig" ? row.origLine : row.redLine)).filter(Boolean);
+  const widest = numbers.length ? String(Math.max(...numbers)).length : 1;
+  gutter.style.minWidth = `${widest + 1}ch`;
+  for (const row of rows) {
+    const lineNo = side === "orig" ? row.origLine : row.redLine;
+    const pad = side === "orig" ? row.origPad : row.redPad;
+    const cell = document.createElement("span");
+    cell.textContent = lineNo ? String(lineNo) : "";
+    if (row.hits.length && !pad) {
+      cell.classList.add("hit");
+      cell.dataset.hits = row.hits.join(",");
+    }
+    gutter.append(cell);
+
+    const line = document.createElement("div");
+    line.className = "ln";
+    line.dataset.row = String(row.row);
+    if (lineNo) line.dataset.line = String(lineNo);
+    if (row.hits.length) {
+      line.classList.add("hit");
+      line.dataset.hits = row.hits.join(",");
+      if (pad) line.classList.add("pad");
+    }
+    paintSegments(line, side === "orig" ? row.orig : row.red);
+    layer.append(line);
+  }
+}
+
+function fillPlain(text) {
+  const starts = lineStarts(text);
+  sourceGutter.replaceChildren();
+  sourceLayer.replaceChildren();
+  sourceGutter.style.minWidth = `${String(starts.length).length + 1}ch`;
+  for (let index = 0; index < starts.length; index += 1) {
+    const cell = document.createElement("span");
+    cell.textContent = String(index + 1);
+    sourceGutter.append(cell);
+    const start = starts[index];
+    const end = index + 1 < starts.length ? starts[index + 1] - 1 : text.length;
+    const line = document.createElement("div");
+    line.className = "ln";
+    line.dataset.line = String(index + 1);
+    line.textContent = text.slice(start, end);
+    sourceLayer.append(line);
+  }
+}
+
+function paintCurrent() {
+  const active = cursor >= 0 ? String(cursor) : "";
+  for (const node of document.querySelectorAll(".ln, .gutter span")) {
+    const indexes = (node.dataset.hits || "").split(",").filter(Boolean);
+    node.classList.toggle("current", Boolean(active) && indexes.includes(active));
+  }
+  for (const mark of document.querySelectorAll("mark.secret")) {
+    mark.classList.toggle("current", mark.dataset.index === active);
+  }
+  for (const button of document.querySelectorAll(".line-jump")) {
+    const on = button.dataset.index === active;
+    if (on) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  }
+  const activeType = cursor >= 0 ? hits[cursor].type : "";
+  for (const card of document.querySelectorAll(".finding")) {
+    card.classList.toggle("is-current", card.dataset.type === activeType);
+  }
+  if (cursor < 0) {
+    jumpNode.textContent = linked ? "没有打码行" : "还没有对照";
+  } else {
+    const hit = hits[cursor];
+    const where = hit.origLine === hit.origEndLine
+      ? `第 ${hit.origLine} 行`
+      : `第 ${hit.origLine}–${hit.origEndLine} 行`;
+    jumpNode.textContent = `第 ${cursor + 1} / ${hits.length} 处 · ${where}`;
+  }
+  prevButton.disabled = cursor <= 0;
+  nextButton.disabled = cursor < 0 || cursor >= hits.length - 1;
+}
+
+function scrollToRow(row) {
+  const top = Math.max(0, row * ROW - (sourceScroller.clientHeight - ROW) / 2);
+  sourceScroller.scrollTop = top;
+  outputScroller.scrollTop = top;
+}
+
+function setCursor(index, scroll) {
+  if (!hits.length) cursor = -1;
+  else cursor = Math.max(0, Math.min(hits.length - 1, index));
+  paintCurrent();
+  if (!scroll || cursor < 0) return;
+  syncing = true;
+  scrollToRow(hits[cursor].row);
+  syncing = false;
+}
+
+function renderPlain(text) {
+  scannedText = text;
+  redactedText = "";
+  hits = [];
+  cursor = -1;
+  linked = false;
+  panesNode.classList.remove("is-linked");
+  editButton.disabled = true;
+  fillPlain(text);
+  outputGutter.replaceChildren();
+  outputLayer.replaceChildren();
+  outputPlaceholder.hidden = false;
+  outputNode.value = "";
+  copyButton.disabled = true;
+  sourceMeta.textContent = `${lineStarts(text).length} 行 · 可编辑`;
+  outputMeta.textContent = "等待打码";
+  paintCurrent();
+}
+
+function annotateHits(payload) {
+  return payload.hits.map((hit, index) => ({
+    ...hit,
+    index,
+    origLine: lineAt(payload.scanned, hit.origStart),
+    origEndLine: lineAt(payload.scanned, Math.max(hit.origStart, hit.origEnd - 1)),
+    redLine: lineAt(payload.redacted, hit.redStart),
+    redEndLine: lineAt(payload.redacted, Math.max(hit.redStart, hit.redEnd - 1)),
+  }));
+}
+
+function applyResult(payload) {
+  applying = true;
+  sourceNode.value = payload.scanned;
+  applying = false;
+  scannedText = payload.scanned;
+  redactedText = payload.redacted;
+  hits = annotateHits(payload);
+  linked = true;
+  outputNode.value = payload.redacted;
+  copyButton.disabled = payload.redacted.length === 0;
+  outputPlaceholder.hidden = true;
+  const rows = buildRows(payload.scanned, payload.redacted, hits);
+  for (const hit of hits) {
+    hit.row = rows.findIndex((row) => row.hits.includes(hit.index));
+  }
+  panesNode.classList.add("is-linked");
+  editButton.disabled = false;
+  paintSide(sourceGutter, sourceLayer, rows, "orig");
+  paintSide(outputGutter, outputLayer, rows, "red");
+  const covered = new Set();
+  for (const hit of hits) {
+    for (let line = hit.origLine; line <= hit.origEndLine; line += 1) covered.add(line);
+  }
+  sourceMeta.textContent = `${lineStarts(payload.scanned).length} 行`;
+  outputMeta.textContent = hits.length
+    ? `${lineStarts(payload.redacted).length} 行 · ${covered.size} 行有打码`
+    : `${lineStarts(payload.redacted).length} 行 · 没有打码`;
+  showFindings(payload.findings, payload.total);
+  setCursor(hits.length ? 0 : -1, true);
+}
+
+function invalidate() {
+  const text = sourceNode.value;
+  renderPlain(text);
+  findingsNode.replaceChildren();
+  const item = document.createElement("li");
+  item.className = "empty";
+  item.textContent = "原文已改。再点一次打码后，对照和汇总会更新。";
+  findingsNode.append(item);
+  totalNode.textContent = "";
+  setStatus("原文已改。再点一次打码。");
 }
 
 async function installPackage() {
@@ -53,12 +460,44 @@ function redactLocally(text) {
     const encoded = pyodide.runPython(`
 import json
 from logsafe import redact
-result = redact(logsafe_input)
-json.dumps({
+from logsafe.detectors import find_builtin_spans
+from logsafe.detectors.assignment import DEFAULT_MIN_ENTROPY
+from logsafe.engine import _ANSI, _keep, _select
+
+raw = logsafe_input
+text = _ANSI.sub("", raw)
+spans = find_builtin_spans(text, min_entropy=DEFAULT_MIN_ENTROPY)
+chosen = _select([span for span in spans if _keep(text, span, ())])
+chosen.sort(key=lambda span: span.start)
+delta = 0
+hits = []
+for span in chosen:
+    marker = span.marker if span.marker is not None else "[REDACTED:%s]" % span.kind
+    red_start = span.start + delta
+    red_end = red_start + len(marker)
+    delta += len(marker) - (span.end - span.start)
+    hits.append({
+        "type": span.kind,
+        "origStart": span.start,
+        "origEnd": span.end,
+        "redStart": red_start,
+        "redEnd": red_end,
+    })
+built = text
+for span in reversed(chosen):
+    marker = span.marker if span.marker is not None else "[REDACTED:%s]" % span.kind
+    built = built[:span.start] + marker + built[span.end:]
+result = redact(raw)
+if built != result.redacted:
+    hits = []
+logsafe_payload = json.dumps({
+    "scanned": text,
     "redacted": result.redacted,
     "findings": [{"type": item.type, "count": item.count} for item in result.findings],
     "total": result.total,
+    "hits": hits,
 })
+logsafe_payload
 `);
     return JSON.parse(encoded);
   } finally {
@@ -77,12 +516,39 @@ async function boot() {
   setStatus("引擎已在浏览器里就绪。点击打码不会把原文发送出去。");
 }
 
+function bindScroll(scroller) {
+  scroller.addEventListener("scroll", () => {
+    if (syncing || !linked) return;
+    const other = scroller === sourceScroller ? outputScroller : sourceScroller;
+    syncing = true;
+    other.scrollTop = scroller.scrollTop;
+    other.scrollLeft = scroller.scrollLeft;
+    syncing = false;
+  });
+}
+
+function jumpBy(step) {
+  if (!hits.length) return;
+  setCursor(cursor + step, true);
+}
+
 runButton.addEventListener("click", () => {
   try {
-    const result = redactLocally(sourceNode.value);
-    outputNode.value = result.redacted;
-    copyButton.disabled = result.redacted.length === 0;
-    showFindings(result.findings, result.total);
+    const before = sourceNode.value;
+    const result = redactLocally(before);
+    applyResult(result);
+    const removedColor = before !== result.scanned;
+    if (!result.hits.length && result.total > 0) {
+      setStatus("结果已经打码，但这边没能标出对应行。", true);
+    } else if (result.total === 0) {
+      setStatus(removedColor
+        ? "没有命中。终端颜色码已去掉，两边仍会一起滚动。"
+        : "没有命中。两边仍会一起滚动。");
+    } else {
+      setStatus(removedColor
+        ? `已标出 ${result.total} 处。终端颜色码已去掉，红底行就是被打码的行。`
+        : `已标出 ${result.total} 处。红底行就是被打码的行，可以用上一处、下一处跳转。`);
+    }
   } catch (error) {
     setStatus("打码失败。原文仍只留在这个页面里。", true);
     console.error(error);
@@ -101,19 +567,98 @@ copyButton.addEventListener("click", async () => {
 });
 
 clearButton.addEventListener("click", () => {
+  applying = true;
   sourceNode.value = "";
-  outputNode.value = "";
-  copyButton.disabled = true;
-  totalNode.textContent = "";
+  applying = false;
+  renderPlain("");
   findingsNode.replaceChildren();
   const item = document.createElement("li");
   item.className = "empty";
-  item.textContent = "还没有结果。汇总里只有类型和次数。";
+  item.textContent = "还没有结果。打码后这里列出类型、次数和行号，不会列出密钥原文。";
   findingsNode.append(item);
+  totalNode.textContent = "";
+  setStatus("已清空。文本没有离开这台电脑。");
   sourceNode.focus();
 });
 
-boot().catch((error) => {
-  setStatus("打码引擎没有加载成功。可以改用本机命令 logsafe。", true);
-  console.error(error);
+prevButton.addEventListener("click", () => jumpBy(-1));
+nextButton.addEventListener("click", () => jumpBy(1));
+
+sourceNode.addEventListener("input", () => {
+  if (applying) return;
+  invalidate();
 });
+
+sourceNode.addEventListener("click", () => {
+  if (!linked) return;
+  const line = lineAt(sourceNode.value, sourceNode.selectionStart);
+  const index = hits.findIndex((hit) => line >= hit.origLine && line <= hit.origEndLine);
+  if (index >= 0) setCursor(index, false);
+});
+
+sourceNode.addEventListener("keyup", () => {
+  const line = lineAt(sourceNode.value, sourceNode.selectionStart);
+  const top = (line - 1) * ROW;
+  if (top < sourceScroller.scrollTop) sourceScroller.scrollTop = top;
+  else if (top + ROW > sourceScroller.scrollTop + sourceScroller.clientHeight) {
+    sourceScroller.scrollTop = top - sourceScroller.clientHeight + ROW + 12;
+  }
+});
+
+function jumpFromRow(event) {
+  const row = event.target.closest(".ln");
+  if (!row || !linked) return;
+  const indexes = (row.dataset.hits || "").split(",").filter(Boolean);
+  if (indexes.length) setCursor(Number(indexes[0]), true);
+}
+
+outputLayer.addEventListener("click", jumpFromRow);
+sourceLayer.addEventListener("click", jumpFromRow);
+
+editButton.addEventListener("click", () => {
+  const text = sourceNode.value;
+  renderPlain(text);
+  findingsNode.replaceChildren();
+  const item = document.createElement("li");
+  item.className = "empty";
+  item.textContent = "可以改原文。改完再点一次打码，对照和汇总会更新。";
+  findingsNode.append(item);
+  totalNode.textContent = "";
+  setStatus("可以改原文。改完再点一次打码。");
+  sourceNode.focus();
+});
+
+function bindGutter(gutter, side) {
+  gutter.addEventListener("click", (event) => {
+    const cell = event.target.closest("span");
+    if (!cell || !linked) return;
+    const line = Number(cell.textContent);
+    const index = hits.findIndex((hit) => (
+      side === "orig"
+        ? line >= hit.origLine && line <= hit.origEndLine
+        : line >= hit.redLine && line <= hit.redEndLine
+    ));
+    if (index >= 0) setCursor(index, true);
+  });
+}
+
+bindGutter(sourceGutter, "orig");
+bindGutter(outputGutter, "red");
+
+document.addEventListener("keydown", (event) => {
+  if (!event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+  event.preventDefault();
+  jumpBy(event.key === "ArrowUp" ? -1 : 1);
+});
+
+bindScroll(sourceScroller);
+bindScroll(outputScroller);
+renderPlain("");
+
+if (typeof loadPyodide === "function") {
+  boot().catch((error) => {
+    setStatus("打码引擎没有加载成功。可以改用本机命令 logsafe。", true);
+    console.error(error);
+  });
+}
