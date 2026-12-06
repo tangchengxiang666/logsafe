@@ -20,6 +20,7 @@ const sourceMeta = document.querySelector("#source-meta");
 const outputMeta = document.querySelector("#output-meta");
 const editButton = document.querySelector("#edit");
 const panesNode = document.querySelector(".panes");
+const diffNav = document.querySelector("#diff-nav");
 
 const ROW = 22;
 
@@ -28,6 +29,7 @@ let applying = false;
 let syncing = false;
 let linked = false;
 let hits = [];
+let hunks = [];
 let cursor = -1;
 let scannedText = "";
 let redactedText = "";
@@ -195,7 +197,7 @@ function showFindings(findings, total) {
     main.className = "finding-main";
     const owned = hits.filter((hit) => hit.type === finding.type);
     main.addEventListener("click", () => {
-      if (owned.length) setCursor(owned[0].index, true);
+      if (owned.length) setCursor(hunkForHit(owned[0].index), true);
     });
 
     const name = document.createElement("span");
@@ -231,7 +233,7 @@ function showFindings(findings, total) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "line-jump";
-      button.dataset.index = String(hit.index);
+      button.dataset.hunk = String(hunkForHit(hit.index));
       button.textContent = used > 1 || owned.filter((item) => {
         const label = item.origLine === item.origEndLine
           ? `第 ${item.origLine} 行`
@@ -240,7 +242,7 @@ function showFindings(findings, total) {
       }).length > 1
         ? `${base} · ${used}`
         : base;
-      button.addEventListener("click", () => setCursor(hit.index, true));
+      button.addEventListener("click", () => setCursor(hunkForHit(hit.index), true));
       lines.append(button);
     }
     item.append(main, lines);
@@ -253,15 +255,18 @@ function showFindings(findings, total) {
   totalNode.textContent = `共 ${total} 处 · ${covered.size} 行`;
 }
 
-function paintSegments(rowNode, segments) {
+function hunkForHit(index) {
+  return hunks.findIndex((hunk) => hunk.hits.includes(index));
+}
+
+function paintSegments(rowNode, segments, side) {
   for (const segment of segments) {
     if (segment.hit === null) {
       rowNode.append(document.createTextNode(segment.text));
       continue;
     }
     const mark = document.createElement("mark");
-    mark.className = "secret";
-    mark.dataset.index = String(segment.hit);
+    mark.className = side === "orig" ? "token del" : "token add";
     mark.title = findingLabel(hits[segment.hit].type);
     mark.textContent = segment.text;
     rowNode.append(mark);
@@ -277,26 +282,53 @@ function paintSide(gutter, layer, rows, side) {
   for (const row of rows) {
     const lineNo = side === "orig" ? row.origLine : row.redLine;
     const pad = side === "orig" ? row.origPad : row.redPad;
+    const changed = row.hits.length > 0;
     const cell = document.createElement("span");
-    cell.textContent = lineNo ? String(lineNo) : "";
-    if (row.hits.length && !pad) {
-      cell.classList.add("hit");
-      cell.dataset.hits = row.hits.join(",");
+    const sign = document.createElement("i");
+    if (changed && !pad) {
+      cell.classList.add(side === "orig" ? "del" : "add");
+      sign.textContent = side === "orig" ? "−" : "+";
     }
+    cell.append(sign, document.createTextNode(lineNo ? String(lineNo) : ""));
+    if (changed) cell.dataset.hunks = row.hits.map((index) => hunkForHit(index)).join(",");
     gutter.append(cell);
 
     const line = document.createElement("div");
     line.className = "ln";
     line.dataset.row = String(row.row);
     if (lineNo) line.dataset.line = String(lineNo);
-    if (row.hits.length) {
-      line.classList.add("hit");
-      line.dataset.hits = row.hits.join(",");
-      if (pad) line.classList.add("pad");
+    if (changed) {
+      line.classList.add(pad ? "pad" : side === "orig" ? "del" : "add");
+      line.dataset.hunks = row.hits.map((index) => hunkForHit(index)).join(",");
     }
-    paintSegments(line, side === "orig" ? row.orig : row.red);
+    paintSegments(line, side === "orig" ? row.orig : row.red, side);
     layer.append(line);
   }
+}
+
+function buildHunks(rows) {
+  const grouped = new Map();
+  for (const row of rows) {
+    for (const index of row.hits) {
+      let hunk = grouped.get(index);
+      if (!hunk) {
+        hunk = {
+          start: row.row,
+          end: row.row,
+          hits: [index],
+          origStart: row.origLine,
+          origEnd: row.origLine,
+        };
+        grouped.set(index, hunk);
+      }
+      hunk.end = row.row;
+      if (row.origLine) {
+        if (!hunk.origStart) hunk.origStart = row.origLine;
+        hunk.origEnd = row.origLine;
+      }
+    }
+  }
+  return [...grouped.values()].sort((left, right) => left.start - right.start || left.hits[0] - right.hits[0]);
 }
 
 function fillPlain(text) {
@@ -320,48 +352,49 @@ function fillPlain(text) {
 
 function paintCurrent() {
   const active = cursor >= 0 ? String(cursor) : "";
+  const hunk = cursor >= 0 ? hunks[cursor] : null;
   for (const node of document.querySelectorAll(".ln, .gutter span")) {
-    const indexes = (node.dataset.hits || "").split(",").filter(Boolean);
-    node.classList.toggle("current", Boolean(active) && indexes.includes(active));
-  }
-  for (const mark of document.querySelectorAll("mark.secret")) {
-    mark.classList.toggle("current", mark.dataset.index === active);
+    const ids = (node.dataset.hunks || "").split(",").filter(Boolean);
+    const on = Boolean(active) && ids.includes(active);
+    node.classList.toggle("current", on);
+    node.classList.toggle("hunk-start", on && hunk && node.dataset.row === String(hunk.start));
+    node.classList.toggle("hunk-end", on && hunk && node.dataset.row === String(hunk.end));
   }
   for (const button of document.querySelectorAll(".line-jump")) {
-    const on = button.dataset.index === active;
+    const on = button.dataset.hunk === active;
     if (on) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   }
-  const activeType = cursor >= 0 ? hits[cursor].type : "";
+  const activeTypes = hunk ? new Set(hunk.hits.map((index) => hits[index].type)) : new Set();
   for (const card of document.querySelectorAll(".finding")) {
-    card.classList.toggle("is-current", card.dataset.type === activeType);
+    card.classList.toggle("is-current", activeTypes.has(card.dataset.type));
   }
-  if (cursor < 0) {
-    jumpNode.textContent = linked ? "没有打码行" : "还没有对照";
+  diffNav.hidden = hunks.length === 0;
+  if (!hunk) {
+    jumpNode.textContent = "0/0";
   } else {
-    const hit = hits[cursor];
-    const where = hit.origLine === hit.origEndLine
-      ? `第 ${hit.origLine} 行`
-      : `第 ${hit.origLine}–${hit.origEndLine} 行`;
-    jumpNode.textContent = `第 ${cursor + 1} / ${hits.length} 处 · ${where}`;
+    const where = hunk.origStart === hunk.origEnd
+      ? `${hunk.origStart}`
+      : `${hunk.origStart}–${hunk.origEnd}`;
+    jumpNode.textContent = `${cursor + 1}/${hunks.length} · ${where}`;
   }
   prevButton.disabled = cursor <= 0;
-  nextButton.disabled = cursor < 0 || cursor >= hits.length - 1;
+  nextButton.disabled = cursor < 0 || cursor >= hunks.length - 1;
 }
 
-function scrollToRow(row) {
-  const top = Math.max(0, row * ROW - (sourceScroller.clientHeight - ROW) / 2);
+function scrollToHunk(hunk) {
+  const top = Math.max(0, 12 + hunk.start * ROW - ROW * 2);
   sourceScroller.scrollTop = top;
   outputScroller.scrollTop = top;
 }
 
 function setCursor(index, scroll) {
-  if (!hits.length) cursor = -1;
-  else cursor = Math.max(0, Math.min(hits.length - 1, index));
+  if (!hunks.length) cursor = -1;
+  else cursor = Math.max(0, Math.min(hunks.length - 1, index));
   paintCurrent();
   if (!scroll || cursor < 0) return;
   syncing = true;
-  scrollToRow(hits[cursor].row);
+  scrollToHunk(hunks[cursor]);
   syncing = false;
 }
 
@@ -371,8 +404,10 @@ function renderPlain(text) {
   hits = [];
   cursor = -1;
   linked = false;
+  hunks = [];
   panesNode.classList.remove("is-linked");
-  editButton.disabled = true;
+  editButton.hidden = true;
+  diffNav.hidden = true;
   fillPlain(text);
   outputGutter.replaceChildren();
   outputLayer.replaceChildren();
@@ -407,11 +442,10 @@ function applyResult(payload) {
   copyButton.disabled = payload.redacted.length === 0;
   outputPlaceholder.hidden = true;
   const rows = buildRows(payload.scanned, payload.redacted, hits);
-  for (const hit of hits) {
-    hit.row = rows.findIndex((row) => row.hits.includes(hit.index));
-  }
+  hunks = buildHunks(rows);
+  for (const hit of hits) hit.row = rows.findIndex((row) => row.hits.includes(hit.index));
   panesNode.classList.add("is-linked");
-  editButton.disabled = false;
+  editButton.hidden = false;
   paintSide(sourceGutter, sourceLayer, rows, "orig");
   paintSide(outputGutter, outputLayer, rows, "red");
   const covered = new Set();
@@ -423,7 +457,7 @@ function applyResult(payload) {
     ? `${lineStarts(payload.redacted).length} 行 · ${covered.size} 行有打码`
     : `${lineStarts(payload.redacted).length} 行 · 没有打码`;
   showFindings(payload.findings, payload.total);
-  setCursor(hits.length ? 0 : -1, true);
+  setCursor(hunks.length ? 0 : -1, true);
 }
 
 function invalidate() {
@@ -593,7 +627,7 @@ sourceNode.addEventListener("click", () => {
   if (!linked) return;
   const line = lineAt(sourceNode.value, sourceNode.selectionStart);
   const index = hits.findIndex((hit) => line >= hit.origLine && line <= hit.origEndLine);
-  if (index >= 0) setCursor(index, false);
+  if (index >= 0) setCursor(hunkForHit(index), false);
 });
 
 sourceNode.addEventListener("keyup", () => {
@@ -607,9 +641,8 @@ sourceNode.addEventListener("keyup", () => {
 
 function jumpFromRow(event) {
   const row = event.target.closest(".ln");
-  if (!row || !linked) return;
-  const indexes = (row.dataset.hits || "").split(",").filter(Boolean);
-  if (indexes.length) setCursor(Number(indexes[0]), true);
+  if (!row || !linked || !row.dataset.hunks) return;
+  setCursor(Number(row.dataset.hunks.split(",")[0]), true);
 }
 
 outputLayer.addEventListener("click", jumpFromRow);
@@ -628,22 +661,16 @@ editButton.addEventListener("click", () => {
   sourceNode.focus();
 });
 
-function bindGutter(gutter, side) {
+function bindGutter(gutter) {
   gutter.addEventListener("click", (event) => {
     const cell = event.target.closest("span");
-    if (!cell || !linked) return;
-    const line = Number(cell.textContent);
-    const index = hits.findIndex((hit) => (
-      side === "orig"
-        ? line >= hit.origLine && line <= hit.origEndLine
-        : line >= hit.redLine && line <= hit.redEndLine
-    ));
-    if (index >= 0) setCursor(index, true);
+    if (!cell || !linked || !cell.dataset.hunks) return;
+    setCursor(Number(cell.dataset.hunks.split(",")[0]), true);
   });
 }
 
-bindGutter(sourceGutter, "orig");
-bindGutter(outputGutter, "red");
+bindGutter(sourceGutter);
+bindGutter(outputGutter);
 
 document.addEventListener("keydown", (event) => {
   if (!event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
